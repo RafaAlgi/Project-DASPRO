@@ -6,6 +6,7 @@ def clear():
 def tampilkanMenu(judul):
 
   while True:
+    clear()
     print(f"\n==== {judul} ====")
     print("1. Produk")
     print("2. Stok")
