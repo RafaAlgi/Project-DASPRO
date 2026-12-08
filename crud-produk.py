@@ -4,11 +4,10 @@ from database import get_connection, init_db
 def tambah_produk():
     print("\n=== TAMBAH PRODUK BARU ===")
 
-    # 1. Input data produk
     sku = input("SKU Produk          : ").strip().upper()
     nama_produk = input("Nama Produk         : ").strip()
     
-    # Validasi sederhana agar SKU dan Nama tidak kosong
+
     if sku == "" or nama_produk == "":
         print("Error: SKU dan Nama Produk wajib diisi!")
         return
@@ -20,7 +19,6 @@ def tambah_produk():
     harga_modal = float(input("Harga Modal (Rp)    : "))
     harga_jual = float(input("Harga Jual (Rp)     : "))
 
-    # Input opsional (jika kosong diisi None)
     input_min = input("Harga Minimum (Enter jika kosong)  : ").strip()
     harga_min = float(input_min) if input_min != "" else None
 
@@ -29,7 +27,6 @@ def tambah_produk():
 
     catatan = input("Catatan Produk (Enter jika kosong) : ").strip()
 
-    # 2. Hitung status stok & margin otomatis
     if stok == 0:
         status_stok = "Habis"
     elif stok <= batas_stok_min:
@@ -39,7 +36,6 @@ def tambah_produk():
 
     margin = harga_jual - harga_modal
 
-    # 3. Tampilkan ringkasan sebelum disimpan
     print("\n--- Ringkasan ---")
     print("SKU         :", sku)
     print("Nama Produk :", nama_produk)
@@ -53,7 +49,6 @@ def tambah_produk():
         print("Data batal disimpan.")
         return
 
-    # 4. Simpan ke database
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -67,10 +62,8 @@ def tambah_produk():
         harga_modal, harga_jual, harga_min, harga_maks, margin, lead_time
     ))
 
-    # Ambil ID produk yang baru saja tersimpan
     id_produk_baru = cursor.lastrowid
 
-    # Simpan catatan jika diisi
     if catatan != "":
         waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cursor.execute("""
@@ -113,7 +106,110 @@ def hapus_produk():
         print("Penghapusan dibatalkan.")
     conn.close()
 
-# Jalankan program
+def edit_produk():
+    print("\n=== EDIT PRODUK ===")
+    sku_cari = input("Masukkan kode SKU produk yang akan diedit : ").strip().upper()
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT id_produk, sku, nama_produk, stok, batas_stok_min, 
+            harga_modal, harga_jual, harga_min, harga_maks, lead_time
+        FROM produk WHERE sku = ?
+    """, (sku_cari,))
+    produk = cursor.fetchone()
+
+    if not produk:
+        print(f"Produk dengan SKU '{sku_cari}' tidak ditemukan.")
+        conn.close()
+        return
+
+    (id_produk, sku_lama, nama_lama, stok_lama, batas_min_lama,
+    modal_lama, jual_lama, min_lama, maks_lama, lead_lama) = produk
+
+    print("\n--- Data Saat Ini (Tekan Enter jika tidak ingin mengubah) ---")
+    try:
+        sku_baru = input(f"SKU [{sku_lama}]               : ").strip().upper() or sku_lama
+        nama_baru = input(f"Nama Produk [{nama_lama}]      : ").strip() or nama_lama
+
+        in_stok = input(f"Stok [{stok_lama}]             : ").strip()
+        stok_baru = int(in_stok) if in_stok != "" else stok_lama
+
+        in_batas = input(f"Batas Stok Min [{batas_min_lama}]   : ").strip()
+        batas_min_baru = int(in_batas) if in_batas != "" else batas_min_lama
+
+        in_lead = input(f"Lead Time [{lead_lama} hari]     : ").strip()
+        lead_baru = int(in_lead) if in_lead != "" else lead_lama
+
+        in_modal = input(f"Harga Modal [{modal_lama}]    : ").strip()
+        modal_baru = float(in_modal) if in_modal != "" else modal_lama
+
+        in_jual = input(f"Harga Jual [{jual_lama}]     : ").strip()
+        jual_baru = float(in_jual) if in_jual != "" else jual_lama
+
+        in_min = input(f"Harga Min [{min_lama}]       : ").strip()
+        min_baru = float(in_min) if in_min != "" else min_lama
+
+        in_maks = input(f"Harga Maks [{maks_lama}]      : ").strip()
+        maks_baru = float(in_maks) if in_maks != "" else maks_lama
+    except ValueError:
+        print("Error: Input angka tidak valid! Perubahan dibatalkan.")
+        conn.close()
+        return
+
+    catatan_baru = input("Tambah Catatan Baru (Enter jika tidak ada) : ").strip()
+
+    # Hitung ulang status stok & margin otomatis berdasarkan data terbaru
+    if stok_baru == 0:
+        status_stok_baru = "Habis"
+    elif stok_baru <= batas_min_baru:
+        status_stok_baru = "Menipis"
+    else:
+        status_stok_baru = "Aman"
+
+    margin_baru = jual_baru - modal_baru
+
+    print("\n--- Ringkasan Perubahan ---")
+    print("SKU         :", sku_baru)
+    print("Nama Produk :", nama_baru)
+    print("Stok        :", stok_baru, f"({status_stok_baru})")
+    print("Harga Modal : Rp", modal_baru)
+    print("Harga Jual  : Rp", jual_baru)
+    print("Margin      : Rp", margin_baru)
+
+    konfirmasi = input("\nSimpan perubahan? (y/n) : ").strip().lower()
+    if konfirmasi != "y":
+        print("Perubahan dibatalkan.")
+        conn.close()
+        return
+
+    try:
+        cursor.execute("""
+            UPDATE produk
+            SET sku = ?, nama_produk = ?, stok = ?, batas_stok_min = ?, status_stok = ?,
+                harga_modal = ?, harga_jual = ?, harga_min = ?, harga_maks = ?, 
+                margin = ?, lead_time = ?
+            WHERE id_produk = ?
+        """, (
+            sku_baru, nama_baru, stok_baru, batas_min_baru, status_stok_baru,
+            modal_baru, jual_baru, min_baru, maks_baru, margin_baru, lead_baru, id_produk
+        ))
+
+        if catatan_baru != "":
+            waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            cursor.execute("""
+                INSERT INTO catatan (id_produk, tanggal_catatan, isi_catatan)
+                VALUES (?, ?, ?)
+            """, (id_produk, waktu, catatan_baru))
+
+        conn.commit()
+        print(f"Produk '{nama_baru}' berhasil diperbarui!")
+    except sqlite3.IntegrityError:
+        print(f"Error: SKU '{sku_baru}' sudah digunakan oleh produk lain!")
+    finally:
+        conn.close()
+
 init_db()
 while True:
     print(" === MENU MANAGE PRODUK === ")
@@ -122,7 +218,7 @@ while True:
     print("3. Edit Produk")
     print("4. Keluar")
     menu_manage_produk = input("Masukan pilihan menu dengan angka : ").strip()
-    
+
     if menu_manage_produk == "1":
         while True:
             tambah_produk()
@@ -137,7 +233,8 @@ while True:
                 break
     elif menu_manage_produk == "3":
         while True:
-            ulang = input("\nHapus produk lagi? (y/n): ").lower()
+            edit_produk()
+            ulang = input("\nEdit produk lagi? (y/n): ").lower()
             if ulang != "y":
                 break
     elif menu_manage_produk == "4":
