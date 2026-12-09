@@ -11,19 +11,26 @@ def tambah_produk():
     if sku == "" or nama_produk == "":
         print("Error: SKU dan Nama Produk wajib diisi!")
         return
-
-    stok = int(input("Stok Awal           : "))
-    batas_stok_min = int(input("Batas Stok Minimum  : "))
-    lead_time = int(input("Lead Time (hari)    : "))
+    try:
+        stok = int(input("Stok Awal           : "))
+        batas_stok_min = int(input("Batas Stok Minimum  : "))
+        lead_time = int(input("Lead Time (hari)    : "))
     
-    harga_modal = float(input("Harga Modal (Rp)    : "))
-    harga_jual = float(input("Harga Jual (Rp)     : "))
+        harga_modal = float(input("Harga Modal (Rp)    : "))
+        harga_jual = float(input("Harga Jual (Rp)     : "))
 
-    input_min = input("Harga Minimum (Enter jika kosong)  : ").strip()
-    harga_min = float(input_min) if input_min != "" else None
+        input_min = input("Harga Minimum (Rp)  : ").strip()
+        input_maks = input("Harga Maksimum (Rp) : ").strip()
 
-    input_maks = input("Harga Maksimum (Enter jika kosong) : ").strip()
-    harga_maks = float(input_maks) if input_maks != "" else None
+        if input_min == "" or input_maks == "":
+            print("Error: Harga Minimum dan Harga Maksimum wajib diisi!")
+            return
+
+        harga_min = float(input_min)
+        harga_maks = float(input_maks)
+    except ValueError:
+        print("Error: Input angka tidak valid!")
+        return
 
     catatan = input("Catatan Produk (Enter jika kosong) : ").strip()
 
