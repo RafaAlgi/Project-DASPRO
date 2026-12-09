@@ -1,13 +1,47 @@
+import csv
+import os
 from datetime import datetime
-from database import get_connection, init_db
+
+FILE_PRODUK = "tb_produk.csv"
+FILE_CATATAN = "tb_catatan.csv"
+
+HEADER_PRODUK = [
+    "id_produk", "sku", "nama_produk", "stok", "batas_stok_min", "status_stok",
+    "harga_modal", "harga_jual", "harga_min", "harga_maks", "margin", "lead_time" ,"status_arsip"
+] 
+
+HEADER_CATATAN = ["id_catatan", "id_produk", "tanggal_catatan", "isi_catatan"]
+def init_csv():
+    if not os.path.exists(FILE_PRODUK):
+        with open(FILE_PRODUK, mode="w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(HEADER_PRODUK)
+
+    if not os.path.exists(FILE_CATATAN):
+        with open(FILE_CATATAN, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(HEADER_CATATAN)
+
+def baca_csv(nama_file):
+    data = []
+    with open(nama_file, "r", newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        next(reader)  # Lewati baris header
+        for baris in reader:
+            data.append(baris)
+    return data
+
+def simpan_csv(nama_file, header, data):
+    with open(nama_file, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(header)
+        writer.writerows(data)
 
 def tambah_produk():
     print("\n=== TAMBAH PRODUK BARU ===")
 
     sku = input("SKU Produk          : ").strip().upper()
     nama_produk = input("Nama Produk         : ").strip()
-    
-
     if sku == "" or nama_produk == "":
         print("Error: SKU dan Nama Produk wajib diisi!")
         return
@@ -49,30 +83,26 @@ def tambah_produk():
         print("Data batal disimpan.")
         return
 
-    conn = get_connection()
-    cursor = conn.cursor()
+    data_produk = baca_csv(FILE_PRODUK)
 
-    cursor.execute("""
-        INSERT INTO produk (
-            sku, nama_produk, stok, batas_stok_min, status_stok,
-            harga_modal, harga_jual, harga_min, harga_maks, margin, lead_time, status_arsip
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-    """, (
-        sku, nama_produk, stok, batas_stok_min, status_stok,
-        harga_modal, harga_jual, harga_min, harga_maks, margin, lead_time
-    ))
+    if len(data_produk) == 0:
+        id_produk_baru = 1
+    else:
+        id_produk_baru = int(data_produk[-1][0]) + 1
 
-    id_produk_baru = cursor.lastrowid
+    with open(FILE_PRODUK, "a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow([
+            id_produk_baru, sku, nama_produk, stok, batas_stok_min, status_stok,
+            harga_modal, harga_jual, harga_min, harga_maks, margin, lead_time, 0
+        ])
 
     if catatan != "":
         waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        cursor.execute("""
-            INSERT INTO catatan (id_produk, tanggal_catatan, isi_catatan)
-            VALUES (?, ?, ?)
-        """, (id_produk_baru, waktu, catatan))
+        with open(FILE_CATATAN, "a", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow([id_produk_baru, waktu, catatan])
 
-    conn.commit()
-    conn.close()
     print("Berhasil! Produk tersimpan dengan ID:", id_produk_baru)
 
 def hapus_produk():
@@ -210,7 +240,6 @@ def edit_produk():
     finally:
         conn.close()
 
-init_db()
 while True:
     print(" === MENU MANAGE PRODUK === ")
     print("1. Tambah Produk")
