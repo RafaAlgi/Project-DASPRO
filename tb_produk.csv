@@ -1,2 +1,1 @@
 id_produk,sku,nama_produk,stok,batas_stok_min,status_stok,harga_modal,harga_jual,harga_min,harga_maks,margin,lead_time,status_arsip
-1,TP1,teh pucuk,100,10,Aman,3000.0,4500.0,,,1500.0,1,0

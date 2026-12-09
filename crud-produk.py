@@ -78,7 +78,7 @@ def tambah_produk():
     print("Harga Jual  : Rp", harga_jual)
     print("Margin      : Rp", margin)
 
-    konfirmasi = input("\nSimpan data ini? (y/n): ").lower()
+    konfirmasi = input("\nSimpan data ini? (y/n) : ").lower()
     if konfirmasi != "y":
         print("Data batal disimpan.")
         return
@@ -109,32 +109,44 @@ def hapus_produk():
     print("\n=== HAPUS PRODUK YANG SUDAH ADA ===")
     sku = input("Masukan kode SKU produk : ").strip().upper()
 
-    conn =  get_connection()
-    cursor = conn.cursor()
+    data_produk = baca_csv(FILE_PRODUK)
+    produk_ditemukan = None
 
-    cursor.execute("SELECT id_produk, nama_produk FROM produk WHERE sku = ?", (sku,))
-    produk = cursor.fetchone()
+    for baris in data_produk:
+        if baris[1] == sku:
+            produk_ditemukan = baris
+            break
 
-    if not produk:
+    if not produk_ditemukan:
         print(f"Produk dengan SKU {sku} tidak ada")
-        conn.close()
         return
 
-    id_produk, nama_produk = produk
+    id_produk = produk_ditemukan[0]
+    nama_produk = produk_ditemukan[2]
+
     konfirmasi = (
-        input(f"Yakin akan menghapus '{nama_produk}' (SKU: {sku})? (y/n)")
+        input(f"Yakin akan menghapus '{nama_produk}' (SKU: {sku})? (y/n) : ")
         .strip()
         .lower()
     )
 
     if konfirmasi == "y":
-            cursor.execute("DELETE FROM catatan WHERE id_produk = ?", (id_produk,))
-            cursor.execute("DELETE FROM produk WHERE id_produk = ?", (id_produk,))
-            conn.commit()
-            print(f"Produk '{nama_produk}' berhasil dihapus.")
+        data_baru = []
+        for baris in data_produk:
+            if baris[0] != id_produk:
+                data_baru.append(baris)
+        simpan_csv(FILE_PRODUK, HEADER_PRODUK, data_baru)
+
+        data_catatan = baca_csv(FILE_CATATAN)
+        catatan_baru = []
+        for baris in data_catatan:
+            if baris[0] != id_produk:
+                data_baru.append(baris)
+        simpan_csv(FILE_CATATAN, HEADER_CATATAN, catatan_baru)
+
+        print(f"Produk {nama_produk} berhasil dihapus")
     else:
         print("Penghapusan dibatalkan.")
-    conn.close()
 
 def edit_produk():
     print("\n=== EDIT PRODUK ===")
