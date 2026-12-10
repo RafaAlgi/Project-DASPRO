@@ -1,4 +1,4 @@
-
+from utils import clear
 import sqlite3
 
 DB_NAME = "db_restokin.db"
@@ -92,4 +92,4 @@ def reset_database():
 
 
 if __name__ == "__main__":
-    reset_database()
+    print("Run this file from the main py")
