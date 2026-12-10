@@ -1,12 +1,7 @@
 import sqlite3
+from pathlib import Path
+from database import get_connection
 from datetime import date
-
-DB_NAME = "db_restokin.db"
-
-def get_connection():
-    conn = sqlite3.connect(DB_NAME)
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
 
 def format_faktor_ke_persen(faktor):
     """Mengubah pengali (misal 1.2) menjadi teks yang mudah dibaca: '1.2x (+20%)'."""

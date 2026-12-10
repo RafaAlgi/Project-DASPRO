@@ -1,7 +1,7 @@
-from utils import clear
 import sqlite3
-
-DB_NAME = "db_restokin.db"
+from utils import clear
+from pathlib import Path
+from database import get_connection
 
 def tampilkan_data(cursor):
     tabel = [
@@ -42,8 +42,7 @@ def tampilkan_data(cursor):
 
 
 def reset_database():
-    conn = sqlite3.connect(DB_NAME)
-    conn.execute("PRAGMA foreign_keys = ON;")
+    conn = get_connection()
     cursor = conn.cursor()
 
     try:

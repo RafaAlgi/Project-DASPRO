@@ -1,6 +1,8 @@
 import sqlite3
+from pathlib import Path
 
-DB_NAME = "db_restokin.db"
+BASE_DIR = Path(__file__).resolve().parent
+DB_NAME = BASE_DIR / "db_restokin.db"
 
 def get_connection():
     conn = sqlite3.connect(DB_NAME)
