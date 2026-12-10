@@ -1,16 +1,20 @@
 import os
-
-def clear():
-  os.system('cls' if os.name == 'nt' else 'clear')
+import crud_produk
+import management_event
+from utils import clear
+from reset_database import reset_database
 
 def tampilkanMenu(judul):
-
+  tempts = False
   while True:
-    clear()
+    if tempts == False:
+      clear()
+    tempts = True
     print(f"\n==== {judul} ====")
-    print("1. Produk")
-    print("2. Stok")
-    print("3. Harga")
+    print("1. Menu manage produk")
+    print("2. Menu manage event")
+    print("3. ")
+    print("4. Reset database")
     print("0. Exit")
     p = input("Masukkan pilihanmu : ")
     print()
@@ -18,7 +22,22 @@ def tampilkanMenu(judul):
       clear()
       break
     elif p == "1":
+      crud_produk.main()
+      continue
+    elif p == "2":
       clear()
+      management_event.main()
+    elif p == "3":
+      clear()
+      print("Under Construction!")
+    elif p == "4":
+      clear()
+      reset_database()
+    else:
+      print("Pilihan tidak valid!")
+      while True:
+        p = input("Masukkan pilihanmu : ")
+        break
 
 
 def main():
