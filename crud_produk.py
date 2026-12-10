@@ -241,7 +241,7 @@ def edit_produk():
     finally:
         conn.close()
 
-if __name__ == "__main__":
+def main():
     init_db()
     while True:
         print(" === MENU MANAGE PRODUK === ")
