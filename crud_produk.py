@@ -1,12 +1,32 @@
 from datetime import datetime
 from database import get_connection, init_db
 
+def lihat_produk():
+    print("\n=== DAFTAR PRODUK ===")
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT sku, nama_produk, stok, status_stok, harga_jual
+        FROM produk
+        WHERE status_arsip = 0
+    """)
+    daftar_produk = cursor.fetchall()
+    conn.close()
+
+    if not daftar_produk:
+        print("Belum ada data produk.")
+        return
+
+    for produk in daftar_produk:
+        sku, nama, stok, status, harga_jual = produk
+        print(f"SKU: {sku} | Nama: {nama} | Stok: {stok} ({status}) | Harga: Rp {harga_jual}")
+
 def tambah_produk():
     print("\n=== TAMBAH PRODUK BARU ===")
 
     sku = input("SKU Produk          : ").strip().upper()
     nama_produk = input("Nama Produk         : ").strip()
-    
 
     if sku == "" or nama_produk == "":
         print("Error: SKU dan Nama Produk wajib diisi!")
@@ -220,31 +240,34 @@ def edit_produk():
 init_db()
 while True:
     print(" === MENU MANAGE PRODUK === ")
-    print("1. Tambah Produk")
-    print("2. Hapus Produk")
-    print("3. Edit Produk")
-    print("4. Keluar")
+    print("1. Lihat Daftar Produk")
+    print("2. Tambah Produk")
+    print("3. Hapus Produk")
+    print("4. Edit Produk")
+    print("5. Keluar")
     menu_manage_produk = input("Masukan pilihan menu dengan angka : ").strip()
 
     if menu_manage_produk == "1":
+        lihat_produk()
+    elif menu_manage_produk == "2":
         while True:
             tambah_produk()
             ulang = input("\nTambah produk lagi? (y/n): ").lower()
             if ulang != "y":
                 break
-    elif menu_manage_produk == "2":
+    elif menu_manage_produk == "3":
         while True:
             hapus_produk()
             ulang = input("\nHapus produk lagi? (y/n): ").lower()
             if ulang != "y":
                 break
-    elif menu_manage_produk == "3":
+    elif menu_manage_produk == "4":
         while True:
             edit_produk()
             ulang = input("\nEdit produk lagi? (y/n): ").lower()
             if ulang != "y":
                 break
-    elif menu_manage_produk == "4":
+    elif menu_manage_produk == "5":
         print("Keluar dari manage produk")
         break
     else:
