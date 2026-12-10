@@ -1,12 +1,7 @@
 import sqlite3
+from pathlib import Path
+from database import get_connection
 from datetime import date
-
-DB_NAME = "db_restokin.db"
-
-def get_connection():
-    conn = sqlite3.connect(DB_NAME)
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
 
 def format_faktor_ke_persen(faktor):
     """Mengubah pengali (misal 1.2) menjadi teks yang mudah dibaca: '1.2x (+20%)'."""
@@ -119,8 +114,7 @@ def cek_event_aktif(tanggal=None):
         print("Terjadi kesalahan database:", e)
         return []
 
-# Menu pengujian fungsi
-if __name__ == "__main__":
+def main():
     tampilkan_event()
     cek_event_aktif()
 
@@ -138,14 +132,14 @@ if __name__ == "__main__":
             nama = input("Nama Event: ")
             mulai = input("Tanggal Mulai (YYYY-MM-DD): ").strip()
             selesai = input("Tanggal Selesai (YYYY-MM-DD): ").strip()
-            
+
             print("\nPerkiraan perubahan kebutuhan stok saat event:")
             print("Contoh: ketik 25 jika stok naik 25%, atau -20 jika stok turun 20%")
-            
+
             try:
                 input_persen = input("Perubahan stok (%): ").replace("%", "").replace(",", ".").strip()
                 persen = float(input_persen)
-                
+
                 # Konversi persen ke faktor pengali (misal: 25% -> 1.25, -20% -> 0.8)
                 faktor = round(1 + (persen / 100), 4)
                 tambah_event(nama, mulai, selesai, faktor)

@@ -1,6 +1,8 @@
 import sqlite3
+from pathlib import Path
 
-DB_NAME = "db_restokin.db"
+BASE_DIR = Path(__file__).resolve().parent
+DB_NAME = BASE_DIR / "db_restokin.db"
 
 def get_connection():
     conn = sqlite3.connect(DB_NAME)
@@ -18,7 +20,7 @@ def init_db():
         id_pengguna INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT NOT NULL,
         kata_sandi TEXT NOT NULL,
-        peran TEXT NOT NULL CHECK (peran IN ('manager', 'staff')),
+        peran TEXT NOT NULL,
         jumlah_gagal INTEGER DEFAULT 0,
         waktu_kunci TEXT DEFAULT NULL
     );

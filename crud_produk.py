@@ -1,5 +1,7 @@
 from datetime import datetime
 from database import get_connection, init_db
+import sqlite3
+import menu
 
 
 def lihat_produk():
@@ -24,10 +26,15 @@ def lihat_produk():
         print(f"SKU: {sku} | Nama: {nama} | Stok: {stok} ({status}) | Harga: Rp {harga_jual}")
 
 def tambah_produk():
+    menu.clear()
     print("\n=== TAMBAH PRODUK BARU ===")
 
     sku = input("SKU Produk          : ").strip().upper()
     nama_produk = input("Nama Produk         : ").strip()
+<<<<<<< HEAD
+=======
+
+>>>>>>> ca6929dbd464deddbcdbe046ae4c9b3931fddd42
 
     if sku == "" or nama_produk == "":
         print("Error: SKU dan Nama Produk wajib diisi!")
@@ -36,7 +43,7 @@ def tambah_produk():
         stok = int(input("Stok Awal           : "))
         batas_stok_min = int(input("Batas Stok Minimum  : "))
         lead_time = int(input("Lead Time (hari)    : "))
-    
+
         harga_modal = float(input("Harga Modal (Rp)    : "))
         harga_jual = float(input("Harga Jual (Rp)     : "))
 
@@ -142,7 +149,7 @@ def edit_produk():
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT id_produk, sku, nama_produk, stok, batas_stok_min, 
+        SELECT id_produk, sku, nama_produk, stok, batas_stok_min,
             harga_modal, harga_jual, harga_min, harga_maks, lead_time
         FROM produk WHERE sku = ?
     """, (sku_cari,))
@@ -216,7 +223,7 @@ def edit_produk():
         cursor.execute("""
             UPDATE produk
             SET sku = ?, nama_produk = ?, stok = ?, batas_stok_min = ?, status_stok = ?,
-                harga_modal = ?, harga_jual = ?, harga_min = ?, harga_maks = ?, 
+                harga_modal = ?, harga_jual = ?, harga_min = ?, harga_maks = ?,
                 margin = ?, lead_time = ?
             WHERE id_produk = ?
         """, (

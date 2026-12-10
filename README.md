@@ -7,6 +7,6 @@
 <h2>Requirements</h2>
 </div>
 
-* [__Latest Python__](https://www.python.org/)
 * [__Pandas__](https://pandas.pydata.org/)
+* [__sqlite3__](https://www.sqlite.org/index.html)
 
