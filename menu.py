@@ -3,6 +3,7 @@ import crud_produk
 import management_event
 from utils import clear
 from reset_database import reset_database
+from dashboard import tampilkan_dashboard
 
 def tampilkanMenu(judul):
   tempts = False
@@ -13,7 +14,7 @@ def tampilkanMenu(judul):
     print(f"\n==== {judul} ====")
     print("1. Menu manage produk")
     print("2. Menu manage event")
-    print("3. ")
+    print("3. Dashboard")
     print("4. Reset database")
     print("0. Exit")
     p = input("Masukkan pilihanmu : ")
@@ -29,7 +30,7 @@ def tampilkanMenu(judul):
       management_event.main()
     elif p == "3":
       clear()
-      print("Under Construction!")
+      tampilkan_dashboard()
     elif p == "4":
       clear()
       reset_database()
