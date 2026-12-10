@@ -18,7 +18,7 @@ def init_db():
         id_pengguna INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT NOT NULL,
         kata_sandi TEXT NOT NULL,
-        peran TEXT NOT NULL,
+        peran TEXT NOT NULL CHECK (peran IN ('manager', 'staff')),
         jumlah_gagal INTEGER DEFAULT 0,
         waktu_kunci TEXT DEFAULT NULL
     );
