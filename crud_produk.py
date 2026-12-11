@@ -25,7 +25,7 @@ def lihat_produk():
         sku, nama, stok, status, harga_jual = produk
         print(f"SKU: {sku} | Nama: {nama} | Stok: {stok} ({status}) | Harga: Rp {harga_jual}")
 
-def tambah_produk():
+def tambah_produk(id_pengguna=1):
     menu.clear()
     print("\n=== TAMBAH PRODUK BARU ===")
 
@@ -94,6 +94,13 @@ def tambah_produk():
     ))
 
     id_produk_baru = cursor.lastrowid
+    waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    # Catat harga awal ke tabel riwayat_harga
+    cursor.execute("""
+        INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
+        VALUES (?, ?, ?, ?, ?, 'Tambah Produk')
+    """, (id_pengguna, id_produk_baru, harga_jual, harga_jual, waktu))
 
     if catatan != "":
         waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -130,6 +137,7 @@ def hapus_produk():
 
     if konfirmasi == "y":
             cursor.execute("DELETE FROM catatan WHERE id_produk = ?", (id_produk,))
+            cursor.execute("DELETE FROM riwayat_harga WHERE id_produk = ?", (id_produk,))
             cursor.execute("DELETE FROM produk WHERE id_produk = ?", (id_produk,))
             conn.commit()
             print(f"Produk '{nama_produk}' berhasil dihapus.")
@@ -137,7 +145,7 @@ def hapus_produk():
         print("Penghapusan dibatalkan.")
     conn.close()
 
-def edit_produk():
+def edit_produk(id_pengguna=1):
     print("\n=== EDIT PRODUK ===")
     sku_cari = input("Masukkan kode SKU produk yang akan diedit : ").strip().upper()
 
@@ -227,6 +235,15 @@ def edit_produk():
             modal_baru, jual_baru, min_baru, maks_baru, margin_baru, lead_baru, id_produk
         ))
 
+        waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        # Catat ke riwayat_harga jika harga_jual berubah
+        if jual_baru != jual_lama:
+            cursor.execute("""
+                INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
+                VALUES (?, ?, ?, ?, ?, 'Edit Produk')
+            """, (id_pengguna, id_produk, jual_lama, jual_baru, waktu))
+
         if catatan_baru != "":
             waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             cursor.execute("""
@@ -241,7 +258,7 @@ def edit_produk():
     finally:
         conn.close()
 
-def main():
+def main(id_pengguna=1):
     init_db()
     while True:
         print(" === MENU MANAGE PRODUK === ")

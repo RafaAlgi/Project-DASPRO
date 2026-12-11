@@ -76,6 +76,11 @@ def prediksi_harga():
             VALUES (?, ?, ?, ?, 'Diterapkan')
         """, (id_produk, harga_saran, persentase, waktu))
 
+        cursor.execute("""
+            INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
+            VALUES (?, ?, ?, ?, ?, 'Prediksi Harga')
+        """, (id_pengguna, id_produk, harga_jual, harga_saran, waktu))
+
         conn.commit()
         print("Berhasil! Harga jual produk sudah diperbarui.")
     else:
@@ -87,24 +92,23 @@ def prediksi_harga():
         print("Harga tidak diubah, rekomendasi tetap dicatat.")
 
     conn.close()
+def menu_prediksi_harga():
+    while True:
+        print("\n === PRODUK DALAM TABEL SAAT INI === ")
+        lihat_produk()
+        print("\n === MENU PREDIKSI HARGA === ")
+        print("1. Cek Prediksi Harga")
+        print("2. Keluar")
+        menu = input("Masukan pilihan menu dengan angka : ").strip()
 
-init_db()
-while True:
-    print("\n === PRODUK DALAM TABEL SAAT INI === ")
-    lihat_produk()
-    print("\n === MENU PREDIKSI HARGA === ")
-    print("1. Cek Prediksi Harga")
-    print("2. Keluar")
-    menu = input("Masukan pilihan menu dengan angka : ").strip()
-
-    if menu == "1":
-        while True:
-            prediksi_harga()
-            ulang = input("\nCek produk lain? (y/n): ").lower()
-            if ulang != "y":
-                break
-    elif menu == "2":
-        print("Keluar dari prediksi harga")
-        break
-    else:
-        print("masukan tidak valid")
+        if menu == "1":
+            while True:
+                prediksi_harga(id_pengguna)
+                ulang = input("\nCek produk lain? (y/n): ").lower()
+                if ulang != "y":
+                    break
+        elif menu == "2":
+            print("Keluar dari prediksi harga")
+            break
+        else:
+            print("masukan tidak valid")

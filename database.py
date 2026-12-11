@@ -150,6 +150,12 @@ def init_db():
     """
 
     cursor.executescript(schema_sql)
+
+    cursor.execute("""
+        INSERT OR IGNORE INTO pengguna (id_pengguna, username, kata_sandi, peran)
+        VALUES (1, 'admin', 'admin123', 'Admin')
+    """)
+
     conn.commit()
     conn.close()
     print(f"Database '{DB_NAME}' dan seluruh tabel berhasil dibuat.")
