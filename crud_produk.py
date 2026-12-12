@@ -1,7 +1,7 @@
 from datetime import datetime
 from database import get_connection, init_db
+from utils import clear
 import sqlite3
-import menu
 
 
 def lihat_produk():
@@ -83,64 +83,70 @@ def tambah_produk(id_pengguna=1):
     conn = get_connection()
     cursor = conn.cursor()
 
-    cursor.execute("""
-        INSERT INTO produk (
-            sku, nama_produk, stok, batas_stok_min, status_stok,
-            harga_modal, harga_jual, harga_min, harga_maks, margin, lead_time, status_arsip
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-    """, (
-        sku, nama_produk, stok, batas_stok_min, status_stok,
-        harga_modal, harga_jual, harga_min, harga_maks, margin, lead_time
-    ))
-
-    id_produk_baru = cursor.lastrowid
-    waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    # Catat harga awal ke tabel riwayat_harga
-    cursor.execute("""
-        INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
-        VALUES (?, ?, ?, ?, ?, 'Tambah Produk')
-    """, (id_pengguna, id_produk_baru, harga_jual, harga_jual, waktu))
-
-    if catatan != "":
-        waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
         cursor.execute("""
-            INSERT INTO catatan (id_produk, tanggal_catatan, isi_catatan)
-            VALUES (?, ?, ?)
-        """, (id_produk_baru, waktu, catatan))
+            INSERT INTO produk (
+                sku, nama_produk, stok, batas_stok_min, status_stok,
+                harga_modal, harga_jual, harga_min, harga_maks, margin, lead_time, status_arsip
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+        """, (
+            sku, nama_produk, stok, batas_stok_min, status_stok,
+            harga_modal, harga_jual, harga_min, harga_maks, margin, lead_time
+        ))
 
-    conn.commit()
-    conn.close()
+        id_produk_baru = cursor.lastrowid
+        waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        # Catat harga awal ke tabel riwayat_harga
+        cursor.execute("""
+            INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
+            VALUES (?, ?, ?, ?, ?, 'manual')
+        """, (id_pengguna, id_produk_baru, harga_jual, harga_jual, waktu))
+
+        if catatan != "":
+            cursor.execute("""
+                INSERT INTO catatan (id_produk, tanggal_catatan, isi_catatan)
+                VALUES (?, ?, ?)
+            """, (id_produk_baru, waktu, catatan))
+
+        conn.commit()
+        print("Berhasil! Produk tersimpan dengan ID:", id_produk_baru)
+    except sqlite3.IntegrityError:
+        print(f"Error: Produk dengan SKU '{sku}' sudah terdaftar!")
+    finally:
+        conn.close()
+
     print("Berhasil! Produk tersimpan dengan ID:", id_produk_baru)
 
 def hapus_produk():
-    print("\n=== HAPUS PRODUK YANG SUDAH ADA ===")
+    print("\n=== HAPUS (ARSIPKAN) PRODUK ===")
     sku = input("Masukan kode SKU produk : ").strip().upper()
 
-    conn =  get_connection()
+    conn = get_connection()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT id_produk, nama_produk FROM produk WHERE sku = ?", (sku,))
+    cursor.execute("""
+        SELECT id_produk, nama_produk FROM produk
+        WHERE sku = ? AND status_arsip = 0
+    """, (sku,))
     produk = cursor.fetchone()
 
     if not produk:
-        print(f"Produk dengan SKU {sku} tidak ada")
+        print(f"Produk aktif dengan SKU {sku} tidak ditemukan.")
         conn.close()
         return
 
     id_produk, nama_produk = produk
     konfirmasi = (
-        input(f"Yakin akan menghapus '{nama_produk}' (SKU: {sku})? (y/n)")
+        input(f"Yakin akan menghapus '{nama_produk}' (SKU: {sku})? (y/n): ")
         .strip()
         .lower()
     )
 
     if konfirmasi == "y":
-            cursor.execute("DELETE FROM catatan WHERE id_produk = ?", (id_produk,))
-            cursor.execute("DELETE FROM riwayat_harga WHERE id_produk = ?", (id_produk,))
-            cursor.execute("DELETE FROM produk WHERE id_produk = ?", (id_produk,))
-            conn.commit()
-            print(f"Produk '{nama_produk}' berhasil dihapus.")
+        cursor.execute("UPDATE produk SET status_arsip = 1 WHERE id_produk = ?", (id_produk,))
+        conn.commit()
+        print(f"Produk '{nama_produk}' berhasil dihapus dari daftar aktif.")
     else:
         print("Penghapusan dibatalkan.")
     conn.close()
@@ -155,7 +161,7 @@ def edit_produk(id_pengguna=1):
     cursor.execute("""
         SELECT id_produk, sku, nama_produk, stok, batas_stok_min,
             harga_modal, harga_jual, harga_min, harga_maks, lead_time
-        FROM produk WHERE sku = ?
+        FROM produk WHERE sku = ? AND status_arsip = 0
     """, (sku_cari,))
     produk = cursor.fetchone()
 
@@ -237,11 +243,10 @@ def edit_produk(id_pengguna=1):
 
         waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        # Catat ke riwayat_harga jika harga_jual berubah
         if jual_baru != jual_lama:
             cursor.execute("""
                 INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
-                VALUES (?, ?, ?, ?, ?, 'Edit Produk')
+                VALUES (?, ?, ?, ?, ?, 'manual')
             """, (id_pengguna, id_produk, jual_lama, jual_baru, waktu))
 
         if catatan_baru != "":
@@ -273,7 +278,7 @@ def main(id_pengguna=1):
             lihat_produk()
         elif menu_manage_produk == "2":
             while True:
-                tambah_produk(id_pengguna=1)
+                tambah_produk(id_pengguna)
                 ulang = input("\nTambah produk lagi? (y/n): ").lower()
                 if ulang != "y":
                     break
@@ -285,7 +290,7 @@ def main(id_pengguna=1):
                     break
         elif menu_manage_produk == "4":
             while True:
-                edit_produk(id_pengguna=1)
+                edit_produk(id_pengguna)
                 ulang = input("\nEdit produk lagi? (y/n): ").lower()
                 if ulang != "y":
                     break

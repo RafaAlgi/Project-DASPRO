@@ -1,7 +1,7 @@
 import sqlite3
 from utils import clear
 from pathlib import Path
-from database import get_connection
+from database import get_connection, init_db
 
 def tampilkan_data(cursor):
     tabel = [
@@ -88,6 +88,7 @@ def reset_database():
 
     finally:
         conn.close()
+        init_db()
 
 
 if __name__ == "__main__":

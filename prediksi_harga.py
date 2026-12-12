@@ -78,7 +78,7 @@ def prediksi_harga(id_pengguna=1):
 
         cursor.execute("""
             INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
-            VALUES (?, ?, ?, ?, ?, 'Prediksi Harga')
+            VALUES (?, ?, ?, ?, ?, 'rekomendasi')
         """, (id_pengguna, id_produk, harga_jual, harga_saran, waktu))
 
         conn.commit()
@@ -92,7 +92,8 @@ def prediksi_harga(id_pengguna=1):
         print("Harga tidak diubah, rekomendasi tetap dicatat.")
 
     conn.close()
-def menu_prediksi_harga(id_pengguna_login):
+def menu_prediksi_harga(id_pengguna=1):
+    init_db()
     while True:
         print("\n === PRODUK DALAM TABEL SAAT INI === ")
         lihat_produk()
