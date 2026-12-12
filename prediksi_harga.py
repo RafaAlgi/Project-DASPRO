@@ -2,7 +2,7 @@ from datetime import datetime
 from database import get_connection, init_db
 from crud_produk import lihat_produk
 
-def prediksi_harga():
+def prediksi_harga(id_pengguna=1):
     print("\n=== PREDIKSI HARGA PRODUK ===")
     sku = input("Masukkan kode SKU produk : ").strip().upper()
 
@@ -92,7 +92,7 @@ def prediksi_harga():
         print("Harga tidak diubah, rekomendasi tetap dicatat.")
 
     conn.close()
-def menu_prediksi_harga():
+def menu_prediksi_harga(id_pengguna_login):
     while True:
         print("\n === PRODUK DALAM TABEL SAAT INI === ")
         lihat_produk()

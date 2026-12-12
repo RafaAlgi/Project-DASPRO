@@ -273,7 +273,7 @@ def main(id_pengguna=1):
             lihat_produk()
         elif menu_manage_produk == "2":
             while True:
-                tambah_produk()
+                tambah_produk(id_pengguna=1)
                 ulang = input("\nTambah produk lagi? (y/n): ").lower()
                 if ulang != "y":
                     break
@@ -285,7 +285,7 @@ def main(id_pengguna=1):
                     break
         elif menu_manage_produk == "4":
             while True:
-                edit_produk()
+                edit_produk(id_pengguna=1)
                 ulang = input("\nEdit produk lagi? (y/n): ").lower()
                 if ulang != "y":
                     break
