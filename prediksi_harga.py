@@ -1,115 +1,241 @@
+from contextlib import closing
 from datetime import datetime
 from database import get_connection, init_db
 from crud_produk import lihat_produk
+from utils import format_rupiah
 
-def prediksi_harga(id_pengguna=1):
-    print("\n=== PREDIKSI HARGA PRODUK ===")
+# Import aman: tidak akan crash sebelum branch teman (riwayat.py) di-merge
+try:
+    from riwayat import riwayat_harga
+except ImportError:
+    riwayat_harga = None
+
+
+def hitung_margin_persen(harga_jual, harga_modal):
+    if not harga_jual or harga_jual <= 0 or harga_modal is None:
+        return 0.0
+    return ((harga_jual - harga_modal) / harga_jual) * 100
+
+
+def atur_batas_harga():
+    """Menu untuk mengatur batas harga minimum dan maksimum produk beserta validasinya."""
+    print("\n=== ATUR BATAS HARGA PRODUK (MIN & MAKS) ===")
     sku = input("Masukkan kode SKU produk : ").strip().upper()
 
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        SELECT id_produk, nama_produk, stok, batas_stok_min,
-                harga_modal, harga_jual, harga_min, harga_maks
-        FROM produk WHERE sku = ? AND status_arsip = 0
-    """, (sku,))
-    produk = cursor.fetchone()
+    with closing(get_connection()) as conn:
+        produk = conn.execute("""
+            SELECT id_produk, nama_produk, harga_modal, harga_jual, harga_min, harga_maks
+            FROM produk WHERE sku = ? AND status_arsip = 0
+        """, (sku,)).fetchone()
 
     if not produk:
         print(f"Produk dengan SKU '{sku}' tidak ditemukan.")
-        conn.close()
         return
 
-    (id_produk, nama_produk, stok, batas_stok_min,
-    harga_modal, harga_jual, harga_min, harga_maks) = produk
+    id_produk, nama_produk, harga_modal, harga_jual, harga_min, harga_maks = produk
+    modal_aman = harga_modal if harga_modal is not None else 0
 
-    # Hitung total terjual 30 hari terakhir
-    cursor.execute("""
-        SELECT SUM(jumlah) FROM penjualan
-        WHERE id_produk = ? AND date(tanggal) >= date('now', '-30 days')
-    """, (id_produk,))
-    hasil_jual = cursor.fetchone()[0]
-    total_terjual = hasil_jual if hasil_jual is not None else 0
+    print(f"\nProduk          : {nama_produk} ({sku})")
+    print(f"Harga Modal     : {format_rupiah(modal_aman)}")
+    print(f"Harga Jual Kini : {format_rupiah(harga_jual)}")
+    print(f"Batas Min Kini  : {format_rupiah(harga_min) if harga_min is not None else 'Belum diatur'}")
+    print(f"Batas Maks Kini : {format_rupiah(harga_maks) if harga_maks is not None else 'Belum diatur'}")
 
-    # Aturan penyesuaian harga sederhana
-    if stok <= batas_stok_min or total_terjual >= 50:
+    try:
+        input_min = input("\nMasukkan Batas Harga Minimum baru (Rp) : ").strip()
+        input_maks = input("Masukkan Batas Harga Maksimum baru (Rp): ").strip()
+
+        if not input_min or not input_maks:
+            print("Input tidak boleh kosong.")
+            return
+
+        baru_min = float(input_min)
+        baru_maks = float(input_maks)
+    except ValueError:
+        print("Gagal: Batas harga harus berupa angka.")
+        return
+
+    if baru_min <= 0 or baru_maks <= 0:
+        print("Gagal: Batas harga harus lebih besar dari Rp 0.")
+        return
+    if baru_min < modal_aman:
+        print(f"Gagal: Batas harga minimum ({format_rupiah(baru_min)}) tidak boleh di bawah harga modal ({format_rupiah(modal_aman)}).")
+        return
+    if baru_maks < baru_min:
+        print(f"Gagal: Batas harga maksimum ({format_rupiah(baru_maks)}) tidak boleh lebih kecil dari minimum ({format_rupiah(baru_min)}).")
+        return
+    if harga_jual < baru_min or harga_jual > baru_maks:
+        print(f"Peringatan: Harga jual saat ini ({format_rupiah(harga_jual)}) berada di luar rentang batas baru.")
+
+    with closing(get_connection()) as conn, conn:
+        conn.execute("""
+            UPDATE produk SET harga_min = ?, harga_maks = ?
+            WHERE id_produk = ?
+        """, (baru_min, baru_maks, id_produk))
+
+    print(f"Berhasil! Batas harga '{nama_produk}' diperbarui ({format_rupiah(baru_min)} - {format_rupiah(baru_maks)}).")
+
+
+def prediksi_harga(id_pengguna=1):
+    print("\n=== PREDIKSI & REKOMENDASI HARGA PRODUK ===")
+    sku = input("Masukkan kode SKU produk : ").strip().upper()
+
+    with closing(get_connection()) as conn:
+        produk = conn.execute("""
+            SELECT id_produk, nama_produk, stok, batas_stok_min,
+                   harga_modal, harga_jual, harga_min, harga_maks
+            FROM produk WHERE sku = ? AND status_arsip = 0
+        """, (sku,)).fetchone()
+
+        if not produk:
+            print(f"Produk dengan SKU '{sku}' tidak ditemukan.")
+            return
+
+        (id_produk, nama_produk, stok, batas_stok_min,
+         harga_modal, harga_jual, harga_min, harga_maks) = produk
+
+        modal_aman = harga_modal if harga_modal is not None else 0
+
+        # 1. Cek apakah rekomendasi untuk produk ini sudah DITOLAK pada periode (bulan) yang sama
+        periode_ini = datetime.now().strftime("%Y-%m")
+        sudah_ditolak = conn.execute("""
+            SELECT tanggal FROM rekomendasi_harga
+            WHERE id_produk = ? AND status = 'Ditolak' AND strftime('%Y-%m', tanggal) = ?
+            ORDER BY tanggal DESC LIMIT 1
+        """, (id_produk, periode_ini)).fetchone()
+
+        if sudah_ditolak:
+            print(f"\nInfo: Rekomendasi harga untuk '{nama_produk}' sudah ditolak pada periode ini ({periode_ini}).")
+            print("Saran tidak akan muncul lagi hingga periode berikutnya.")
+            return
+
+        # 2. Ambil nilai_prediksi terbaru dari tabel prediksi
+        row_prediksi = conn.execute("""
+            SELECT nilai_prediksi FROM prediksi
+            WHERE id_produk = ? AND nilai_prediksi IS NOT NULL
+            ORDER BY tanggal_dijalankan DESC, id_prediksi DESC LIMIT 1
+        """, (id_produk,)).fetchone()
+
+        # Hitung data penjualan historis 30 hari terakhir & 30 hari sebelumnya
+        terjual_30_hari = conn.execute("""
+            SELECT COALESCE(SUM(jumlah), 0) FROM penjualan
+            WHERE id_produk = ? AND date(tanggal) >= date('now', '-30 days')
+        """, (id_produk,)).fetchone()[0]
+
+        terjual_periode_lalu = conn.execute("""
+            SELECT COALESCE(SUM(jumlah), 0) FROM penjualan
+            WHERE id_produk = ?
+              AND date(tanggal) >= date('now', '-60 days')
+              AND date(tanggal) < date('now', '-30 days')
+        """, (id_produk,)).fetchone()[0]
+
+    # Gunakan nilai_prediksi dari tabel prediksi jika ada; jika belum, pakai estimasi historis
+    if row_prediksi and row_prediksi[0] is not None:
+        prediksi_permintaan = round(row_prediksi[0])
+        sumber_prediksi = "Tabel Prediksi"
+    else:
+        prediksi_permintaan = terjual_30_hari
+        sumber_prediksi = "Estimasi Historis 30 Hari"
+
+    # 3. Aturan penyesuaian harga berbasis prediksi & kondisi stok (SKPL)
+    if stok <= batas_stok_min and prediksi_permintaan > 0 and (prediksi_permintaan >= stok or terjual_30_hari >= terjual_periode_lalu):
         persentase = 5.0
-        keterangan = "Stok menipis / permintaan tinggi (Naik 5%)"
-    elif total_terjual <= 10 and stok > batas_stok_min:
+        keterangan = "Stok menipis & prediksi permintaan tinggi (Naik 5%)"
+    elif stok > (batas_stok_min * 2) and (prediksi_permintaan < (stok * 0.5) or terjual_30_hari < terjual_periode_lalu):
         persentase = -5.0
-        keterangan = "Penjualan sepi & stok banyak (Turun 5%)"
+        keterangan = "Permintaan melambat & stok melimpah (Turun 5%)"
     else:
         persentase = 0.0
-        keterangan = "Penjualan normal (Harga tetap)"
+        keterangan = "Stok dan prediksi permintaan seimbang (Harga tetap)"
 
-    harga_saran = harga_jual + (harga_jual * persentase / 100)
+    harga_saran = round(harga_jual + (harga_jual * persentase / 100))
 
-    # Jaga agar harga saran tidak lewat batas min dan maks
+    catatan_batas = ""
     if harga_min is not None and harga_saran < harga_min:
         harga_saran = harga_min
+        catatan_batas = " (disesuaikan ke batas minimum)"
     if harga_maks is not None and harga_saran > harga_maks:
         harga_saran = harga_maks
+        catatan_batas = " (disesuaikan ke batas maksimum)"
 
-    harga_saran = round(harga_saran)
+    margin_lama_rp = harga_jual - modal_aman
+    margin_lama_persen = hitung_margin_persen(harga_jual, modal_aman)
+    margin_baru_rp = harga_saran - modal_aman
+    margin_baru_persen = hitung_margin_persen(harga_saran, modal_aman)
 
-    print("\n--- Hasil Prediksi Harga ---")
-    print("Nama Produk      :", nama_produk)
-    print("Stok Saat Ini    :", stok)
-    print("Terjual (30 hr)  :", total_terjual)
-    print("Harga Jual Lama  : Rp", harga_jual)
-    print("Keterangan       :", keterangan)
-    print("Harga Saran Baru : Rp", harga_saran)
+    print("\n--- Hasil Analisis & Prediksi Harga ---")
+    print(f"Nama Produk          : {nama_produk}")
+    print(f"Stok / Batas Min     : {stok} / {batas_stok_min} unit")
+    print(f"Terjual 30 Hr Lalu   : {terjual_30_hari} unit")
+    print(f"Prediksi Permintaan  : {prediksi_permintaan} unit ({sumber_prediksi})")
+    print(f"Harga Modal          : {format_rupiah(modal_aman)}")
+    print(f"Harga Jual Saat Ini  : {format_rupiah(harga_jual)} (Margin: {format_rupiah(margin_lama_rp)} / {margin_lama_persen:.1f}%)")
+    print(f"Analisis Kondisi     : {keterangan}")
+    print(f"Harga Saran Baru     : {format_rupiah(harga_saran)}{catatan_batas}")
+    print(f"Proyeksi Margin Baru : {format_rupiah(margin_baru_rp)} ({margin_baru_persen:.1f}%)")
+
+    # 4. Jika saran adalah HARGA TETAP, jangan catat sebagai 'Diterapkan'
+    if persentase == 0.0 or harga_saran == harga_jual:
+        print("\nKesimpulan: Tidak diperlukan perubahan harga saat ini.")
+        return
 
     konfirmasi = input("\nTerapkan harga baru ini? (y/n): ").strip().lower()
     waktu = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    if konfirmasi == "y":
-        margin_baru = harga_saran - harga_modal
-        cursor.execute("""
-            UPDATE produk SET harga_jual = ?, margin = ?
-            WHERE id_produk = ?
-        """, (harga_saran, margin_baru, id_produk))
+    with closing(get_connection()) as conn, conn:
+        if konfirmasi == "y":
+            conn.execute("""
+                UPDATE produk SET harga_jual = ?, margin = ?
+                WHERE id_produk = ?
+            """, (harga_saran, margin_baru_rp, id_produk))
 
-        cursor.execute("""
-            INSERT INTO rekomendasi_harga (id_produk, harga_saran, persentase, tanggal, status)
-            VALUES (?, ?, ?, ?, 'Diterapkan')
-        """, (id_produk, harga_saran, persentase, waktu))
+            conn.execute("""
+                INSERT INTO rekomendasi_harga (id_produk, harga_saran, persentase, tanggal, status)
+                VALUES (?, ?, ?, ?, 'Diterapkan')
+            """, (id_produk, harga_saran, persentase, waktu))
 
-        cursor.execute("""
-            INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
-            VALUES (?, ?, ?, ?, ?, 'rekomendasi')
-        """, (id_pengguna, id_produk, harga_jual, harga_saran, waktu))
+            conn.execute("""
+                INSERT INTO riwayat_harga (id_pengguna, id_produk, harga_lama, harga_baru, tanggal, sumber)
+                VALUES (?, ?, ?, ?, ?, 'rekomendasi')
+            """, (id_pengguna, id_produk, harga_jual, harga_saran, waktu))
 
-        conn.commit()
-        print("Berhasil! Harga jual produk sudah diperbarui.")
-    else:
-        cursor.execute("""
-            INSERT INTO rekomendasi_harga (id_produk, harga_saran, persentase, tanggal, status)
-            VALUES (?, ?, ?, ?, 'Ditolak')
-        """, (id_produk, harga_saran, persentase, waktu))
-        conn.commit()
-        print("Harga tidak diubah, rekomendasi tetap dicatat.")
+            print("Berhasil! Harga jual produk diperbarui dan tercatat di riwayat harga.")
+        else:
+            conn.execute("""
+                INSERT INTO rekomendasi_harga (id_produk, harga_saran, persentase, tanggal, status)
+                VALUES (?, ?, ?, ?, 'Ditolak')
+            """, (id_produk, harga_saran, persentase, waktu))
 
-    conn.close()
+            print(f"Rekomendasi ditolak. Produk ini tidak akan disarankan ulang pada periode {periode_ini}.")
+
+
 def menu_prediksi_harga(id_pengguna=1):
     init_db()
     while True:
-        print("\n === PRODUK DALAM TABEL SAAT INI === ")
+        print("\n=== PRODUK DALAM TABEL SAAT INI ===")
         lihat_produk()
-        print("\n === MENU PREDIKSI HARGA === ")
-        print("1. Cek Prediksi Harga")
-        print("2. Keluar")
-        menu = input("Masukan pilihan menu dengan angka : ").strip()
+        print("\n=== MENU PREDIKSI & REKOMENDASI HARGA ===")
+        print("1. Cek Rekomendasi Harga")
+        print("2. Atur Batas Harga (Minimum & Maksimum)")
+        print("3. Lihat Riwayat Perubahan Harga")
+        print("0. Keluar")
+        menu = input("Masukkan pilihan menu dengan angka : ").strip()
 
         if menu == "1":
             while True:
                 prediksi_harga(id_pengguna)
-                ulang = input("\nCek produk lain? (y/n): ").lower()
+                ulang = input("\nCek produk lain? (y/n): ").strip().lower()
                 if ulang != "y":
                     break
         elif menu == "2":
-            print("Keluar dari prediksi harga")
+            atur_batas_harga()
+        elif menu == "3":
+            if riwayat_harga is not None:
+                riwayat_harga()
+            else:
+                print("\nInfo: Modul riwayat.py belum digabung ke branch ini.")
+        elif menu == "0":
+            print("Keluar dari menu prediksi harga.")
             break
         else:
-            print("masukan tidak valid")
+            print("Masukan tidak valid.")
