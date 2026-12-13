@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Akun dikunci sementara</title>
+  <style>
+    body { font-family: Inter, Arial, sans-serif; color: #475569; margin: 0; padding: 24px; }
+    .label { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #475569; }
+    h1 { color: #b3263a; font-size: 28px; margin: 24px 0 16px; }
+    p.info { font-size: 16px; line-height: 1.5; }
+    .alert {
+      display: flex; align-items: center; gap: 10px;
+      background: #fdeaea; color: #b3263a;
+      padding: 18px 16px; border-radius: 8px; margin: 32px 0 16px;
+    }
+    .alert svg { flex-shrink: 0; }
+    .btn {
+      width: 100%; padding: 14px; border: 1px solid #d5dde5; border-radius: 8px;
+      background: #e8edf1; color: #475569; font-weight: 600; font-size: 15px;
+      text-align: left; cursor: not-allowed;
+    }
+    .btn.aktif { background: #b3263a; color: #fff; border-color: #b3263a; cursor: pointer; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="label">LOGIN · AKUN TERKUNCI</div>
+  <h1>Akun dikunci sementara</h1>
+
+  <p class="info">
+    Anda salah masuk {{ max_percobaan }} kali. Tunggu 15 menit dan coba lagi
+    setelah {{ waktu_buka }}.
+  </p>
+
+  <div class="alert">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b3263a" stroke-width="2">
+      <circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>
+    </svg>
+    <span>Akun akan terbuka kembali setelah 15 menit.</span>
+  </div>
+
+  <button id="tombol" class="btn" disabled>Masuk (tunggu 15:00)</button>
+
+  <script>
+    let sisa = {{ sisa_detik }};
+    const tombol = document.getElementById("tombol");
+
+    function format(detik) {
+      const m = String(Math.floor(detik / 60)).padStart(2, "0");
+      const s = String(detik % 60).padStart(2, "0");
+      return m + ":" + s;
+    }
+
+    function tampil() {
+      if (sisa > 0) {
+        tombol.textContent = "Masuk (tunggu " + format(sisa) + ")";
+      } else {
+        tombol.textContent = "Masuk";
+        tombol.disabled = false;
+        tombol.classList.add("aktif");
+        tombol.onclick = () => (window.location.href = "/login");
+        clearInterval(timer);
+      }
+    }
+
+    tampil();
+    const timer = setInterval(() => { sisa--; tampil(); }, 1000);
+  </script>
+</body>
+</html>

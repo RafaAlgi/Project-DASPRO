@@ -11,8 +11,8 @@ from database import get_connection
 ROLES = ["pemilik", "admin"]   
 MAKS_GAGAL = 5                          
 LAMA_KUNCI = timedelta(minutes=15)
-FORMAT_WAKTU = "%Y-%m-%d %H:%M:%S"
-ITERASI = 200_000                       # makin besar, makin sulit ditebak
+DB = "db_restokin.db"
+
 
 
 # ---------- Password ----------
