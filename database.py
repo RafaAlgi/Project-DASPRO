@@ -1,6 +1,8 @@
 import sqlite3
+from pathlib import Path
 
-DB_NAME = "db_restokin.db"
+BASE_DIR = Path(__file__).resolve().parent
+DB_NAME = BASE_DIR / "db_restokin.db"
 
 def get_connection():
     conn = sqlite3.connect(DB_NAME)
@@ -16,17 +18,16 @@ def init_db():
     -- Tabel pengguna
     CREATE TABLE IF NOT EXISTS pengguna (
         id_pengguna INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT NOT NULL,
+        username TEXT NOT NULL UNIQUE,
         kata_sandi TEXT NOT NULL,
         peran TEXT NOT NULL,
         jumlah_gagal INTEGER DEFAULT 0,
         waktu_kunci TEXT DEFAULT NULL
     );
 
-    -- Tabel produk
     CREATE TABLE IF NOT EXISTS produk (
         id_produk INTEGER PRIMARY KEY AUTOINCREMENT,
-        sku TEXT NOT NULL,
+        sku TEXT NOT NULL UNIQUE,
         nama_produk TEXT NOT NULL,
         stok INTEGER DEFAULT 0,
         batas_stok_min INTEGER DEFAULT 0,
@@ -46,7 +47,7 @@ def init_db():
         nama_event TEXT NOT NULL,
         tanggal_mulai TEXT NOT NULL,
         tanggal_selesai TEXT NOT NULL,
-        faktor_penyesuaian REAL DEFAULT NULL
+        faktor_penyesuaian REAL DEFAULT 1.0
     );
 
     -- Tabel catatan
@@ -148,9 +149,14 @@ def init_db():
     """
 
     cursor.executescript(schema_sql)
+
+    cursor.execute("""
+        INSERT OR IGNORE INTO pengguna (id_pengguna, username, kata_sandi, peran)
+        VALUES (1, 'admin', 'admin123', 'Admin')
+    """)
+
     conn.commit()
     conn.close()
-    print(f"Database '{DB_NAME}' dan seluruh tabel berhasil dibuat.")
-
+    
 if __name__ == "__main__":
     init_db()
