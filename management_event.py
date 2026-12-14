@@ -1,168 +1,192 @@
 import sqlite3
-from pathlib import Path
-from database import get_connection
 from datetime import date
+from database import get_connection, init_db
 
-def format_faktor_ke_persen(faktor):
-    """Mengubah pengali (misal 1.2) menjadi teks yang mudah dibaca: '1.2x (+20%)'."""
-    persen = round((faktor - 1) * 100)
-    tanda = "+" if persen > 0 else ""
-    return f"{faktor}x ({tanda}{persen}%)"
 
-def tambah_event(nama_event, tanggal_mulai, tanggal_selesai, faktor):
-    if not nama_event or not nama_event.strip():
-        print("Nama event tidak boleh kosong.")
+def tampilkan_event():
+    conn = get_connection()
+    data = conn.execute(
+        "SELECT id_event, nama_event, tanggal_mulai, tanggal_selesai, faktor_penyesuaian FROM event ORDER BY tanggal_mulai"
+    ).fetchall()
+    conn.close()
+
+    print("\n===== DAFTAR EVENT =====")
+    if not data:
+        print("Belum ada event.")
+        return
+
+    for id_ev, nama, mulai, selesai, faktor in data:
+        persen = round((faktor - 1) * 100)
+        print(f"ID: {id_ev} | {nama} | {mulai} s.d. {selesai} | Pengaruh: {faktor}x ({persen:+d}%)")
+
+
+def tambah_event():
+    print("\n--- Tambah Event Baru ---")
+    nama = input("Nama Event                  : ").strip()
+    mulai = input("Tanggal Mulai (YYYY-MM-DD)  : ").strip()
+    selesai = input("Tanggal Selesai (YYYY-MM-DD): ").strip()
+
+    if nama == "":
+        print("Error: Nama event tidak boleh kosong!")
         return
 
     try:
-        mulai = date.fromisoformat(tanggal_mulai)
-        selesai = date.fromisoformat(tanggal_selesai)
-
-        if selesai < mulai:
-            print("Tanggal selesai tidak valid (lebih awal dari tanggal mulai).")
+        tgl_mulai = date.fromisoformat(mulai)
+        tgl_selesai = date.fromisoformat(selesai)
+        if tgl_selesai < tgl_mulai:
+            print("Error: Tanggal selesai tidak boleh lebih awal dari tanggal mulai!")
             return
 
+        persen = float(input("Perubahan stok (%) [contoh: 20 atau -15] : ").strip())
+        faktor = round(1 + (persen / 100), 2)
         if faktor <= 0:
-            print("Penurunan stok tidak boleh 100% atau lebih.")
+            print("Error: Penurunan stok tidak boleh 100% atau lebih!")
+            return
+    except ValueError:
+        print("Error: Format tanggal (YYYY-MM-DD) atau angka tidak valid!")
+        return
+
+    conn = get_connection()
+    with conn:
+        conn.execute("""
+            INSERT INTO event (nama_event, tanggal_mulai, tanggal_selesai, faktor_penyesuaian)
+            VALUES (?, ?, ?, ?)
+        """, (nama, mulai, selesai, faktor))
+    conn.close()
+    print(f"Event '{nama}' berhasil ditambahkan (Faktor: {faktor}x).")
+
+
+def ubah_event():
+    """F-30: Ubah data event."""
+    tampilkan_event()
+    try:
+        id_event = int(input("\nMasukkan ID Event yang akan diubah : ").strip())
+    except ValueError:
+        print("Error: ID Event harus berupa angka!")
+        return
+
+    conn = get_connection()
+    event = conn.execute(
+        "SELECT nama_event, tanggal_mulai, tanggal_selesai, faktor_penyesuaian FROM event WHERE id_event = ?",
+        (id_event,)
+    ).fetchone()
+    conn.close()
+
+    if not event:
+        print("Event tidak ditemukan.")
+        return
+
+    nama_lama, mulai_lama, selesai_lama, faktor_lama = event
+    persen_lama = round((faktor_lama - 1) * 100)
+
+    print("\n(Tekan Enter jika tidak ingin mengubah data)")
+    nama_baru = input(f"Nama Event [{nama_lama}]           : ").strip() or nama_lama
+    mulai_baru = input(f"Tanggal Mulai [{mulai_lama}]     : ").strip() or mulai_lama
+    selesai_baru = input(f"Tanggal Selesai [{selesai_lama}] : ").strip() or selesai_lama
+    in_persen = input(f"Perubahan stok % [{persen_lama}%]      : ").strip()
+
+    try:
+        if date.fromisoformat(selesai_baru) < date.fromisoformat(mulai_baru):
+            print("Error: Tanggal selesai tidak valid!")
             return
 
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                INSERT INTO event
-                (nama_event, tanggal_mulai, tanggal_selesai, faktor_penyesuaian)
-                VALUES (?, ?, ?, ?)
-            """, (nama_event.strip(), tanggal_mulai, tanggal_selesai, faktor))
+        if in_persen != "":
+            faktor_baru = round(1 + (float(in_persen) / 100), 2)
+        else:
+            faktor_baru = faktor_lama
 
-        print(f"Event berhasil ditambahkan dengan penyesuaian {format_faktor_ke_persen(faktor)}.")
-
-    except ValueError:
-        print("Format tanggal harus YYYY-MM-DD.")
-    except sqlite3.Error as e:
-        print("Terjadi kesalahan database:", e)
-
-def tampilkan_event():
-    try:
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT * FROM event ORDER BY tanggal_mulai")
-            data = cursor.fetchall()
-
-        print("\n===== DAFTAR EVENT =====")
-        if not data:
-            print("Belum ada event.")
+        if faktor_baru <= 0:
+            print("Error: Faktor tidak boleh <= 0!")
             return
-
-        for event in data:
-            info_faktor = format_faktor_ke_persen(event[4])
-            print(f"""ID          : {event[0]}
-Nama        : {event[1]}
-Mulai       : {event[2]}
-Selesai     : {event[3]}
-Penyesuaian : {info_faktor}
--------------------------""")
-    except sqlite3.Error as e:
-        print("Gagal mengambil data event:", e)
-
-def hapus_event(id_event):
-    try:
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("DELETE FROM event WHERE id_event = ?", (id_event,))
-
-            if cursor.rowcount == 0:
-                print("Event tidak ditemukan.")
-            else:
-                print("Event berhasil dihapus.")
-
-    except sqlite3.IntegrityError:
-        print("Gagal menghapus: Event masih digunakan oleh data prediksi.")
-    except sqlite3.Error as e:
-        print("Terjadi kesalahan database:", e)
-
-def cek_event_aktif(tanggal=None):
-    if tanggal is None:
-        tanggal = date.today().isoformat()
-
-    try:
-        date.fromisoformat(tanggal)
-
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT nama_event, faktor_penyesuaian
-                FROM event
-                WHERE tanggal_mulai <= ?
-                AND tanggal_selesai >= ?
-            """, (tanggal, tanggal))
-            data = cursor.fetchall()
-
-        print(f"\nEvent aktif pada {tanggal}:")
-        if not data:
-            print("Tidak ada event aktif.")
-            return []
-
-        for event in data:
-            print(f"- {event[0]} -> Penyesuaian Stok: {format_faktor_ke_persen(event[1])}")
-
-        return data
-
     except ValueError:
-        print("Format tanggal harus YYYY-MM-DD.")
-        return []
-    except sqlite3.Error as e:
-        print("Terjadi kesalahan database:", e)
-        return []
+        print("Error: Input tanggal atau angka tidak valid!")
+        return
+
+    conn = get_connection()
+    with conn:
+        conn.execute("""
+            UPDATE event
+            SET nama_event = ?, tanggal_mulai = ?, tanggal_selesai = ?, faktor_penyesuaian = ?
+            WHERE id_event = ?
+        """, (nama_baru, mulai_baru, selesai_baru, faktor_baru, id_event))
+    conn.close()
+    print("Data event berhasil diperbarui!")
+
+
+def hapus_event():
+    """F-31: Hapus event dengan konfirmasi."""
+    tampilkan_event()
+    try:
+        id_event = int(input("\nMasukkan ID Event yang akan dihapus : ").strip())
+    except ValueError:
+        print("Error: ID Event harus berupa angka!")
+        return
+
+    conn = get_connection()
+    event = conn.execute("SELECT nama_event FROM event WHERE id_event = ?", (id_event,)).fetchone()
+    if not event:
+        print("Event tidak ditemukan.")
+        conn.close()
+        return
+
+    konfirmasi = input(f"Yakin hapus event '{event[0]}'? (y/n): ").strip().lower()
+    if konfirmasi == "y":
+        try:
+            with conn:
+                conn.execute("DELETE FROM event WHERE id_event = ?", (id_event,))
+            print("Event berhasil dihapus.")
+        except sqlite3.IntegrityError:
+            print("Gagal menghapus: Event sedang dipakai oleh data prediksi.")
+    else:
+        print("Penghapusan dibatalkan.")
+    conn.close()
+
+
+def cek_event_aktif():
+    hari_ini = date.today().isoformat()
+    conn = get_connection()
+    data = conn.execute("""
+        SELECT nama_event, faktor_penyesuaian
+        FROM event
+        WHERE tanggal_mulai <= ? AND tanggal_selesai >= ?
+    """, (hari_ini, hari_ini)).fetchall()
+    conn.close()
+
+    print(f"\nEvent aktif hari ini ({hari_ini}):")
+    if not data:
+        print("- Tidak ada event aktif.")
+        return
+
+    for nama, faktor in data:
+        persen = round((faktor - 1) * 100)
+        print(f"- {nama} (Faktor: {faktor}x / {persen:+d}%)")
+
 
 def main():
-    tampilkan_event()
-    cek_event_aktif()
-
+    init_db()
     while True:
-        print("\n===== MANAJEMEN EVENT RESTOKIN =====")
-        print("1. Tambah Event")
-        print("2. Tampilkan Event")
-        print("3. Hapus Event")
-        print("4. Cek Event Aktif")
-        print("5. Keluar")
+        print("\n===== MANAJEMEN EVENT =====")
+        print("1. Tampilkan Event")
+        print("2. Tambah Event (F-29)")
+        print("3. Ubah Event (F-30)")
+        print("4. Hapus Event (F-31)")
+        print("5. Cek Event Aktif Hari Ini")
+        print("0. Keluar")
 
-        pilihan = input("Pilih menu (1-5): ").strip()
+        pilihan = input("Pilih menu (0-5): ").strip()
 
         if pilihan == "1":
-            nama = input("Nama Event: ")
-            mulai = input("Tanggal Mulai (YYYY-MM-DD): ").strip()
-            selesai = input("Tanggal Selesai (YYYY-MM-DD): ").strip()
-
-            print("\nPerkiraan perubahan kebutuhan stok saat event:")
-            print("Contoh: ketik 25 jika stok naik 25%, atau -20 jika stok turun 20%")
-
-            try:
-                input_persen = input("Perubahan stok (%): ").replace("%", "").replace(",", ".").strip()
-                persen = float(input_persen)
-
-                # Konversi persen ke faktor pengali (misal: 25% -> 1.25, -20% -> 0.8)
-                faktor = round(1 + (persen / 100), 4)
-                tambah_event(nama, mulai, selesai, faktor)
-            except ValueError:
-                print("Input tidak valid! Masukkan angka persentase (contoh: 20 atau -15).")
-
-        elif pilihan == "2":
             tampilkan_event()
-
+        elif pilihan == "2":
+            tambah_event()
         elif pilihan == "3":
-            try:
-                id_event = int(input("Masukkan ID Event: "))
-                hapus_event(id_event)
-            except ValueError:
-                print("Input tidak valid! ID Event harus berupa angka bulat.")
-
+            ubah_event()
         elif pilihan == "4":
-            tanggal = input("Masukkan tanggal (YYYY-MM-DD, kosongkan untuk hari ini): ").strip()
-            cek_event_aktif(tanggal if tanggal else None)
-
+            hapus_event()
         elif pilihan == "5":
-            print("Program selesai.")
+            cek_event_aktif()
+        elif pilihan == "0":
+            print("Keluar dari manajemen event.")
             break
-
         else:
             print("Pilihan tidak valid!")

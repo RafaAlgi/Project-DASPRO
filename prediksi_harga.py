@@ -4,7 +4,6 @@ from database import get_connection, init_db
 from crud_produk import lihat_produk
 from utils import format_rupiah
 
-# Import aman: tidak akan crash sebelum branch teman (riwayat.py) di-merge
 try:
     from riwayat import riwayat_harga
 except ImportError:
@@ -83,7 +82,7 @@ def prediksi_harga(id_pengguna=1):
     with closing(get_connection()) as conn:
         produk = conn.execute("""
             SELECT id_produk, nama_produk, stok, batas_stok_min,
-                   harga_modal, harga_jual, harga_min, harga_maks
+                    harga_modal, harga_jual, harga_min, harga_maks
             FROM produk WHERE sku = ? AND status_arsip = 0
         """, (sku,)).fetchone()
 
@@ -92,7 +91,7 @@ def prediksi_harga(id_pengguna=1):
             return
 
         (id_produk, nama_produk, stok, batas_stok_min,
-         harga_modal, harga_jual, harga_min, harga_maks) = produk
+        harga_modal, harga_jual, harga_min, harga_maks) = produk
 
         modal_aman = harga_modal if harga_modal is not None else 0
 
@@ -116,7 +115,6 @@ def prediksi_harga(id_pengguna=1):
             ORDER BY tanggal_dijalankan DESC, id_prediksi DESC LIMIT 1
         """, (id_produk,)).fetchone()
 
-        # Hitung data penjualan historis 30 hari terakhir & 30 hari sebelumnya
         terjual_30_hari = conn.execute("""
             SELECT COALESCE(SUM(jumlah), 0) FROM penjualan
             WHERE id_produk = ? AND date(tanggal) >= date('now', '-30 days')
@@ -125,19 +123,34 @@ def prediksi_harga(id_pengguna=1):
         terjual_periode_lalu = conn.execute("""
             SELECT COALESCE(SUM(jumlah), 0) FROM penjualan
             WHERE id_produk = ?
-              AND date(tanggal) >= date('now', '-60 days')
-              AND date(tanggal) < date('now', '-30 days')
+                AND date(tanggal) >= date('now', '-60 days')
+                AND date(tanggal) < date('now', '-30 days')
         """, (id_produk,)).fetchone()[0]
 
-    # Gunakan nilai_prediksi dari tabel prediksi jika ada; jika belum, pakai estimasi historis
+        # 3. Cek event aktif hari ini untuk penyesuaian prediksi (F-32)
+        hari_ini = datetime.now().strftime("%Y-%m-%d")
+        event_aktif = conn.execute("""
+            SELECT nama_event, faktor_penyesuaian
+            FROM event
+            WHERE tanggal_mulai <= ? AND tanggal_selesai >= ?
+        """, (hari_ini, hari_ini)).fetchall()
+
     if row_prediksi and row_prediksi[0] is not None:
-        prediksi_permintaan = round(row_prediksi[0])
+        prediksi_dasar = row_prediksi[0]
         sumber_prediksi = "Tabel Prediksi"
     else:
-        prediksi_permintaan = terjual_30_hari
+        prediksi_dasar = terjual_30_hari
         sumber_prediksi = "Estimasi Historis 30 Hari"
 
-    # 3. Aturan penyesuaian harga berbasis prediksi & kondisi stok (SKPL)
+    faktor_event = 1.0
+    nama_event = "Tidak ada"
+    if event_aktif:
+        nama_event = event_aktif[0][0]
+        faktor_event = event_aktif[0][1]
+
+    prediksi_permintaan = round(prediksi_dasar * faktor_event)
+
+    # 4. Aturan penyesuaian harga berbasis prediksi & kondisi stok
     if stok <= batas_stok_min and prediksi_permintaan > 0 and (prediksi_permintaan >= stok or terjual_30_hari >= terjual_periode_lalu):
         persentase = 5.0
         keterangan = "Stok menipis & prediksi permintaan tinggi (Naik 5%)"
@@ -167,6 +180,7 @@ def prediksi_harga(id_pengguna=1):
     print(f"Nama Produk          : {nama_produk}")
     print(f"Stok / Batas Min     : {stok} / {batas_stok_min} unit")
     print(f"Terjual 30 Hr Lalu   : {terjual_30_hari} unit")
+    print(f"Event Aktif          : {nama_event} ({faktor_event}x)")
     print(f"Prediksi Permintaan  : {prediksi_permintaan} unit ({sumber_prediksi})")
     print(f"Harga Modal          : {format_rupiah(modal_aman)}")
     print(f"Harga Jual Saat Ini  : {format_rupiah(harga_jual)} (Margin: {format_rupiah(margin_lama_rp)} / {margin_lama_persen:.1f}%)")
@@ -174,7 +188,7 @@ def prediksi_harga(id_pengguna=1):
     print(f"Harga Saran Baru     : {format_rupiah(harga_saran)}{catatan_batas}")
     print(f"Proyeksi Margin Baru : {format_rupiah(margin_baru_rp)} ({margin_baru_persen:.1f}%)")
 
-    # 4. Jika saran adalah HARGA TETAP, jangan catat sebagai 'Diterapkan'
+    # 5. Jika saran adalah HARGA TETAP, jangan catat sebagai 'Diterapkan'
     if persentase == 0.0 or harga_saran == harga_jual:
         print("\nKesimpulan: Tidak diperlukan perubahan harga saat ini.")
         return
