@@ -39,8 +39,13 @@ def tampilkan_data(cursor):
         # Hash password tidak boleh tampil di layar (NF-09)
         sembunyi = {i for i, k in enumerate(nama_kolom) if k == "kata_sandi"}
         for baris in data:
-            print(" | ".join("********" if i in sembunyi else str(nilai)
-                             for i, nilai in enumerate(baris)))
+            teks = []
+            for i in range(len(baris)):
+                if nama_kolom[i] == "kata_sandi":
+                    teks.append("********")
+                else:
+                    teks.append(str(baris[i]))
+            print(" | ".join(teks))
 
         print(f"Total data: {len(data)}")
 
