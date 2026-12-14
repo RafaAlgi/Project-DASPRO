@@ -2,6 +2,7 @@ import sqlite3
 from pathlib import Path
 from database import get_connection
 from datetime import date
+from utils import clear
 
 def format_faktor_ke_persen(faktor):
     """Mengubah pengali (misal 1.2) menjadi teks yang mudah dibaca: '1.2x (+20%)'."""
@@ -129,6 +130,7 @@ def main():
         pilihan = input("Pilih menu (1-5): ").strip()
 
         if pilihan == "1":
+            clear()
             nama = input("Nama Event: ")
             mulai = input("Tanggal Mulai (YYYY-MM-DD): ").strip()
             selesai = input("Tanggal Selesai (YYYY-MM-DD): ").strip()
@@ -147,6 +149,7 @@ def main():
                 print("Input tidak valid! Masukkan angka persentase (contoh: 20 atau -15).")
 
         elif pilihan == "2":
+            clear()
             tampilkan_event()
 
         elif pilihan == "3":
@@ -157,6 +160,7 @@ def main():
                 print("Input tidak valid! ID Event harus berupa angka bulat.")
 
         elif pilihan == "4":
+            clear()
             tanggal = input("Masukkan tanggal (YYYY-MM-DD, kosongkan untuk hari ini): ").strip()
             cek_event_aktif(tanggal if tanggal else None)
 

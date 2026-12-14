@@ -1,4 +1,3 @@
-import os
 import crud_produk
 import management_event
 from utils import clear
@@ -43,3 +42,9 @@ def tampilkanMenu(judul):
 
 def main():
   tampilkanMenu("Menu")
+
+if __name__ == "__main__":
+  print("Jalankan file dari main.py!")
+
+
+
