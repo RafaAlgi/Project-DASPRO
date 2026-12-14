@@ -127,7 +127,7 @@ def prediksi_harga(id_pengguna=1):
                 AND date(tanggal) < date('now', '-30 days')
         """, (id_produk,)).fetchone()[0]
 
-        # 3. Cek event aktif hari ini untuk penyesuaian prediksi (F-32)
+        # 3. Cek event aktif hari ini untuk penyesuaian prediksi
         hari_ini = datetime.now().strftime("%Y-%m-%d")
         event_aktif = conn.execute("""
             SELECT nama_event, faktor_penyesuaian
