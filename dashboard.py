@@ -1,16 +1,12 @@
 import csv
-from datetime import date, timedelta, datetime
+from datetime import date, timedelta
 from database import get_connection
 from crud_produk import cek_status_stok
-from utils import clear, format_rupiah
+from utils import clear, format_rupiah, format_tanggal
+from auth import akses_ditolak
 
 
 # ---------- Fungsi bantu ----------
-def format_tanggal(teks):
-    """Ubah '2026-12-14' menjadi '14-12-2026' (sesuai NF-07)."""
-    return datetime.strptime(teks[:10], "%Y-%m-%d").strftime("%d-%m-%Y")
-
-
 def status_dashboard(stok, batas_min):
     """Status stok versi SKPL: Aman / Waspada / Kritis."""
     status = cek_status_stok(stok, batas_min)   # Habis, Menipis, Waspada, atau Aman
@@ -201,7 +197,7 @@ def ekspor_laporan():
 
 
 # ---------- Menu dashboard ----------
-def tampilkan_dashboard():
+def tampilkan_dashboard(peran="staf"):
     tampilkan_ringkasan()
     tampilkan_status_produk()
 
@@ -211,7 +207,7 @@ def tampilkan_dashboard():
         print("2. Status Stok, Harga & Margin Produk")
         print("3. Grafik Tren Penjualan")
         print("4. Grafik Hasil Prediksi")
-        print("5. Ekspor Laporan (CSV / Excel)")
+        print("5. Ekspor Laporan (CSV, bisa dibuka di Excel) - khusus pemilik")
         print("0. Kembali")
         pilihan = input("Masukkan pilihanmu : ").strip()
 
@@ -224,7 +220,9 @@ def tampilkan_dashboard():
         elif pilihan == "4":
             tampilkan_grafik_prediksi()
         elif pilihan == "5":
-            ekspor_laporan()
+            # NF-10: staf tidak boleh mengekspor laporan (F-44)
+            if not akses_ditolak(peran, "Ekspor Laporan"):
+                ekspor_laporan()
         elif pilihan == "0":
             clear()
             break

@@ -1,4 +1,15 @@
-
+# =====================================================================
+# auth.py - Akun & hak akses Restokin (versi CLI)
+#
+# Isi file ini:
+#   - hash password (NF-09)
+#   - login, kunci akun 15 menit setelah 5 kali salah (NF-12)
+#   - pembatasan akses berdasarkan peran (NF-10)
+#   - tambah pengguna & ubah peran (F-47, F-48)
+#
+# Ada dua peran: "pemilik" (akses penuh) dan "staf" (akses terbatas).
+# Hanya memakai pustaka bawaan Python.
+# =====================================================================
 import hashlib
 import hmac
 import secrets
@@ -6,36 +17,40 @@ import sqlite3
 from datetime import datetime, timedelta
 from getpass import getpass
 
-from database import get_connection 
+from database import get_connection
+from utils import clear
 
-ROLES = ["pemilik", "admin"]   
-MAKS_GAGAL = 5                          
-LAMA_KUNCI = timedelta(minutes=15)
-DB = "db_restokin.db"
-
+ROLES = ["pemilik", "staf"]
+MAKS_GAGAL = 5                          # salah password sebanyak ini -> akun dikunci
+LAMA_KUNCI = timedelta(minutes=15)      # lama akun dikunci
+MENIT_SESI = 30                         # sesi berakhir kalau tidak ada aktivitas sekian menit
+ITERASI = 100000                        # jumlah putaran hash (makin besar makin sulit ditebak)
+FORMAT_WAKTU = "%Y-%m-%d %H:%M:%S"
 
 
 # ---------- Password ----------
 def hash_password(pw):
-    salt = secrets.token_hex(16)
-    h = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), ITERASI).hex()
-    return f"pbkdf2${ITERASI}${salt}${h}"
+    """Mengacak password. Hasilnya berbentuk 'pbkdf2$iterasi$garam$hasil'."""
+    garam = secrets.token_hex(16)       # garam = teks acak supaya hasil hash selalu beda
+    h = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(garam), ITERASI).hex()
+    return f"pbkdf2${ITERASI}${garam}${h}"
 
 
 def cek_password(pw, tersimpan):
+    """True kalau password yang diketik cocok dengan hash di database."""
     try:
-        _, iterasi, salt, h = tersimpan.split("$")
+        _, iterasi, garam, h = tersimpan.split("$")
         hasil = hashlib.pbkdf2_hmac("sha256", pw.encode(),
-                                    bytes.fromhex(salt), int(iterasi)).hex()
+                                    bytes.fromhex(garam), int(iterasi)).hex()
     except (ValueError, AttributeError):
-        return False          # bukan format hash (misalnya password biasa)
+        return False                    # bukan format hash -> dianggap salah
     return hmac.compare_digest(hasil, h)
 
 
 # ---------- Bantuan database ----------
 def _query(sql, params=(), one=False):
     conn = get_connection()
-    conn.row_factory = sqlite3.Row      # hasil bisa diakses pakai nama kolom
+    conn.row_factory = sqlite3.Row      # hasil bisa dipanggil lewat nama kolom
     try:
         rows = conn.execute(sql, params).fetchall()
     finally:
@@ -59,6 +74,7 @@ def ada_pengguna():
 
 
 def validasi(username, pw, pw2=None):
+    """Mengembalikan pesan error, atau None kalau semuanya benar."""
     if not username or not pw:
         return "Username dan password wajib diisi."
     if not (3 <= len(username) <= 30) or " " in username:
@@ -123,7 +139,7 @@ def coba_login(username, pw):
                 "peran": user["peran"]}
         return sesi, f"Login berhasil. Selamat datang, {user['username']}!"
 
-    # 3) Password salah -> tambah hitungan, kunci kalau sudah batas
+    # 3) Password salah -> tambah hitungan, kunci kalau sudah mencapai batas
     gagal += 1
     if gagal >= MAKS_GAGAL:
         kunci = (sekarang + LAMA_KUNCI).strftime(FORMAT_WAKTU)
@@ -153,26 +169,42 @@ def layar_login():
 # ---------- Sesi & hak akses ----------
 def segarkan_sesi(sesi):
     """Ambil ulang data dari database, supaya perubahan peran langsung berlaku.
-    Mengembalikan None kalau akunnya sudah dihapus (otomatis logout)."""
+    Mengembalikan None kalau akunnya sudah tidak ada (otomatis logout)."""
     user = _query("SELECT id_pengguna, username, peran FROM pengguna WHERE id_pengguna = ?",
                   (sesi["id_pengguna"],), one=True)
     return dict(user) if user else None
 
 
-def boleh_kelola(sesi):
-    return sesi["peran"] in ("pemilik", "admin")
+def akses_ditolak(peran, nama_fitur):
+    """Dipakai di menu yang khusus pemilik (NF-10).
+    Mengembalikan True (dan mencetak pesan) kalau penggunanya bukan pemilik."""
+    if peran == "pemilik":
+        return False
+    print(f"\nAkses ditolak: '{nama_fitur}' hanya untuk pemilik toko.")
+    return True
 
 
-def peran_boleh_dibuat(sesi):
-    return ROLES if sesi["peran"] == "pemilik" else ["staf"]
+def konfirmasi_password(sesi, percobaan=3):
+    """Minta pemilik mengetik ulang password sebelum aksi berbahaya.
+    Mengembalikan True kalau cocok. Dibatalkan setelah 'percobaan' kali salah."""
+    user = _query("SELECT kata_sandi FROM pengguna WHERE id_pengguna = ?",
+                  (sesi["id_pengguna"],), one=True)
+    if user is None:
+        return False
+    for _ in range(percobaan):
+        if cek_password(getpass("Ketik ulang password kamu untuk melanjutkan : "),
+                        user["kata_sandi"]):
+            return True
+        print("Password salah.")
+    return False
 
 
 # ---------- Tambah pengguna & ubah peran ----------
 def tambah_pengguna(sesi, username, pw, peran):
-    if not boleh_kelola(sesi):
+    if sesi["peran"] != "pemilik":
         return "Akses ditolak."
-    if peran not in peran_boleh_dibuat(sesi):
-        return "Kamu tidak boleh membuat pengguna dengan peran itu."
+    if peran not in ROLES:
+        return "Peran tidak dikenal."
     error = validasi(username, pw)
     if error:
         return error
@@ -191,7 +223,7 @@ def ubah_peran(sesi, id_target, peran):
     if target is None:
         return "Pengguna tidak ditemukan."
     if target["id_pengguna"] == sesi["id_pengguna"]:
-        return "Kamu tidak bisa mengubah peranmu sendiri."   # pemilik terakhir aman
+        return "Kamu tidak bisa mengubah peranmu sendiri."   # supaya pemilik terakhir aman
     _execute("UPDATE pengguna SET peran = ? WHERE id_pengguna = ?", (peran, id_target))
     return f"Peran {target['username']} diubah menjadi {peran}."
 
@@ -209,23 +241,25 @@ def tampilkan_daftar_pengguna():
         print(f"{r['id_pengguna']:<5}{r['username']:<20}{r['peran']:<10}{status}")
 
 
-def _pilih_peran(pilihan):
-    for i, r in enumerate(pilihan, start=1):
+def _pilih_peran():
+    for i, r in enumerate(ROLES, start=1):
         print(f"{i}. {r}")
     p = input("Pilih peran : ").strip()
-    if p.isdigit() and 1 <= int(p) <= len(pilihan):
-        return pilihan[int(p) - 1]
+    if p.isdigit() and 1 <= int(p) <= len(ROLES):
+        return ROLES[int(p) - 1]
     return None
 
 
-def menu_pengguna(sesi, clear):
+def menu_pengguna(sesi):
+    """Menu Kelola Pengguna (F-47 tambah pengguna, F-48 ubah peran). Khusus pemilik."""
+    if akses_ditolak(sesi["peran"], "Kelola Pengguna"):
+        return
     while True:
         clear()
         print("\n==== Kelola Pengguna ====\n")
         tampilkan_daftar_pengguna()
-        print("\n1. Tambah pengguna")
-        if sesi["peran"] == "pemilik":
-            print("2. Ubah peran")
+        print("\n1. Tambah pengguna (F-47)")
+        print("2. Ubah peran (F-48)")
         print("0. Kembali")
         p = input("Masukkan pilihanmu : ").strip()
 
@@ -235,15 +269,18 @@ def menu_pengguna(sesi, clear):
             print("\n-- Tambah Pengguna --")
             username = input("Username : ").strip()
             pw = getpass("Password awal (min. 8 karakter) : ")
-            peran = _pilih_peran(peran_boleh_dibuat(sesi))
+            peran = _pilih_peran()
             print(tambah_pengguna(sesi, username, pw, peran) if peran else "Pilihan peran tidak valid.")
             _tunggu()
-        elif p == "2" and sesi["peran"] == "pemilik":
+        elif p == "2":
             print("\n-- Ubah Peran --")
             id_target = input("ID pengguna : ").strip()
             if not id_target.isdigit():
                 print("ID harus berupa angka.")
             else:
-                peran = _pilih_peran(ROLES)
+                peran = _pilih_peran()
                 print(ubah_peran(sesi, int(id_target), peran) if peran else "Pilihan peran tidak valid.")
+            _tunggu()
+        else:
+            print("Pilihan tidak valid!")
             _tunggu()

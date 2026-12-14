@@ -1,7 +1,7 @@
 from datetime import datetime, date, timedelta
 from database import get_connection, init_db
-from crud_produk import lihat_produk
-from utils import clear
+from crud_produk import lihat_produk, cek_status_stok
+from utils import clear, format_tanggal
 
 
 def ambil_penjualan_mingguan(conn, id_produk):
@@ -133,8 +133,14 @@ def jalankan_prediksi_restock(id_pengguna=1):
         """, (hari_ini, hari_ini)).fetchall()
     conn.close()
 
-    if sum(data_periode) == 0:
-        print(f"\nInfo: Belum ada data penjualan 3 {satuan} terakhir untuk '{nama_produk}'.")
+    # Asumsi SKPL (2.7): prediksi hanya dibuat kalau ada data minimal 3 periode.
+    periode_terisi = 0
+    for jumlah in data_periode:
+        if jumlah > 0:
+            periode_terisi += 1
+    if periode_terisi < 3:
+        print(f"\nInfo: Prediksi butuh data penjualan di 3 {satuan} terakhir.")
+        print(f"'{nama_produk}' baru punya data di {periode_terisi} dari 3 {satuan}.")
         return
 
     ma_hasil, mape_ma = hitung_moving_average(data_periode, window=2)
@@ -142,6 +148,10 @@ def jalankan_prediksi_restock(id_pengguna=1):
 
     print(f"\nProduk        : {nama_produk} ({sku})")
     print(f"Stok Saat Ini : {stok} unit | Batas Min: {batas_min} unit | Lead Time: {lead_time} hari")
+
+    # Peringatan stok kritis (SKPL 1.4.2): stok habis atau sudah di bawah batas minimum
+    if cek_status_stok(stok, batas_min) in ("Habis", "Menipis"):
+        print("\n*** PERINGATAN: STOK KRITIS! Stok sudah di bawah/sama dengan batas minimum. ***")
     print(f"\nData Penjualan 3 {jenis_periode}:")
     for i, (lbl, jml) in enumerate(zip(label_periode, data_periode), start=1):
         print(f"  Periode {i} ({lbl}) : {jml} unit")
@@ -189,7 +199,7 @@ def jalankan_prediksi_restock(id_pengguna=1):
     print(f"Prediksi Permintaan   : {prediksi_akhir} unit/{satuan}")
     print(f"Titik Pemesanan (ROP) : {rop} unit")
     print(f"Status Stok           : {status_stok} (Stok: {stok} unit)")
-    print(f"Tanggal Restock       : {tanggal_restock}")
+    print(f"Tanggal Restock       : {format_tanggal(tanggal_restock)}")
     print(f"Saran Jumlah Restock  : {jumlah_restock} unit")
 
     if input("\nSimpan hasil prediksi ke database? (y/n): ").strip().lower() != "y":
@@ -242,7 +252,7 @@ def tandai_prediksi_dijalankan(id_pengguna=1):
         id_pr, sku, nama, periode, metode, nilai, mape, tgl_restock, restock, status, tgl = row
         print(
             f"[ID: {id_pr}] {tgl} | {sku} - {nama} | {periode or '-'} | {metode} (MAPE {mape}%) | "
-            f"Prediksi: {int(nilai)} | Tgl Restock: {tgl_restock} | Jumlah: {restock} | Status: {status or 'Belum Dijalankan'}"
+            f"Prediksi: {int(nilai)} | Tgl Restock: {format_tanggal(tgl_restock)} | Jumlah: {restock} | Status: {status or 'Belum Dijalankan'}"
         )
 
     in_id = input("\nMasukkan ID Prediksi yang ditandai dijalankan (Enter untuk batal): ").strip()

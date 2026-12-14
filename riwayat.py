@@ -1,35 +1,29 @@
-from datetime import datetime, date
+from datetime import datetime
 from database import get_connection, init_db
-from utils import clear
+from utils import clear, format_rupiah, format_tanggal as format_tanggal_saja, baca_tanggal
 
 
 # ---------- Fungsi bantu: format tampilan ----------
-def format_tanggal(teks):
+def format_waktu(teks):
     """'2026-11-05 14:30:00' -> '05-11-2026 14:30' (NF-07: dd-mm-yyyy)."""
     try:
         return datetime.strptime(teks[:16], "%Y-%m-%d %H:%M").strftime("%d-%m-%Y %H:%M")
     except (ValueError, TypeError):
         return str(teks)
 
-def format_rupiah(angka):
-    """3500 -> 'Rp 3.500'."""
-    if angka is None:
-        return "-"
-    return "Rp " + f"{int(round(angka)):,}".replace(",", ".")
-
 
 # ---------- Fungsi bantu: input filter ----------
 def input_tanggal(label):
-    """Enter = tanpa batas. Mengembalikan 'YYYY-MM-DD', None, atau False jika format salah."""
-    teks = input(f"{label} (YYYY-MM-DD, Enter = semua) : ").strip()
+    """Enter = tanpa batas. Mengembalikan 'YYYY-MM-DD' (format database),
+    None kalau dikosongkan, atau False kalau format salah."""
+    teks = input(f"{label} (DD-MM-YYYY, Enter = semua) : ").strip()
     if teks == "":
         return None
-    try:
-        date.fromisoformat(teks)
-        return teks
-    except ValueError:
-        print("Format tanggal harus YYYY-MM-DD.")
+    hasil = baca_tanggal(teks)
+    if hasil is None:
+        print("Format tanggal harus DD-MM-YYYY, contoh 05-11-2026.")
         return False
+    return hasil
 
 def input_filter_umum():
     """Meminta filter produk + rentang tanggal. Mengembalikan (sku, mulai, selesai) atau None jika batal."""
@@ -70,8 +64,8 @@ def bangun_where(kolom_tanggal, sku, mulai, selesai, kolom_ekstra=None, nilai_ek
 
 def ringkas_filter(sku, mulai, selesai, ekstra=None):
     bagian = [f"SKU={sku or 'semua'}",
-              f"dari={mulai or '-'}",
-              f"sampai={selesai or '-'}"]
+              f"dari={format_tanggal_saja(mulai) if mulai else '-'}",
+              f"sampai={format_tanggal_saja(selesai) if selesai else '-'}"]
     if ekstra:
         bagian.append(ekstra)
     return ", ".join(bagian)
@@ -115,7 +109,7 @@ def riwayat_stok():
         {where} ORDER BY m.tanggal DESC, m.id_mutasi DESC""", param).fetchall()
     conn.close()
 
-    baris = [(format_tanggal(t), s, n, j, jm, (f"{sl:+d}" if sl is not None else "-"), a, u)
+    baris = [(format_waktu(t), s, n, j, jm, (f"{sl:+d}" if sl is not None else "-"), a, u)
              for t, s, n, j, jm, sl, a, u in data]
     print(f"Filter: {ringkas_filter(sku, mulai, selesai, f'jenis={jenis}' if jenis else None)}")
     cetak_tabel("RIWAYAT STOK",
@@ -141,7 +135,7 @@ def riwayat_harga():
         {where} ORDER BY r.tanggal DESC, r.id_riwayat DESC""", param).fetchall()
     conn.close()
 
-    baris = [(format_tanggal(t), s, n, format_rupiah(lama), format_rupiah(baru), src, u)
+    baris = [(format_waktu(t), s, n, format_rupiah(lama), format_rupiah(baru), src, u)
             for t, s, n, lama, baru, src, u in data]
     print(f"Filter: {ringkas_filter(sku, mulai, selesai, f'sumber={sumber}' if sumber else None)}")
     cetak_tabel("RIWAYAT HARGA",
@@ -166,7 +160,7 @@ def riwayat_penjualan():
         {where} ORDER BY s.tanggal DESC, s.id_penjualan DESC""", param).fetchall()
     conn.close()
 
-    baris = [(format_tanggal(t), s, n, jm, format_rupiah(h), format_rupiah(tot), u)
+    baris = [(format_waktu(t), s, n, jm, format_rupiah(h), format_rupiah(tot), u)
             for t, s, n, jm, h, tot, u in data]
     print(f"Filter: {ringkas_filter(sku, mulai, selesai)}")
     cetak_tabel("RIWAYAT PENJUALAN",

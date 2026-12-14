@@ -2,6 +2,7 @@ import sqlite3
 from datetime import datetime
 from database import get_connection, init_db
 from utils import clear, format_rupiah
+from auth import akses_ditolak
 
 
 def cek_status_stok(stok, batas_min):
@@ -174,7 +175,10 @@ def tambah_produk(id_pengguna=1):
         conn.close()
 
 
-def arsip_produk():
+def arsip_produk(peran="staf"):
+    # NF-10: staf tidak boleh mengarsipkan produk (F-03)
+    if akses_ditolak(peran, "Arsip / Pulihkan Produk"):
+        return
     print("\n=== ARSIP & PULIHKAN PRODUK (F-03) ===")
     print("1. Arsipkan Produk")
     print("2. Lihat & Pulihkan Produk Terarsip")
@@ -218,7 +222,7 @@ def arsip_produk():
         print("Pilihan tidak valid.")
 
 
-def edit_produk(id_pengguna=1):
+def edit_produk(id_pengguna=1, peran="staf"):
     print("\n=== UBAH DATA PRODUK ===")
     sku_cari = input("Masukkan kode SKU produk yang akan diubah : ").strip().upper()
 
@@ -290,6 +294,9 @@ def edit_produk(id_pengguna=1):
         print(f"Batas stok & lead time diperbarui! Status stok: {status_baru}")
 
     elif bagian == "3":
+        # NF-10: staf tidak boleh mengatur harga (F-33 s.d. F-37)
+        if akses_ditolak(peran, "Ubah Harga & Batas Harga"):
+            return
         try:
             in_modal = input(f"Harga Modal [{format_rupiah(modal_lama)}] : ").strip()
             modal_baru = float(in_modal) if in_modal != "" else modal_lama
@@ -382,7 +389,7 @@ def kelola_catatan():
     conn.close()
 
 
-def main(id_pengguna=1):
+def main(id_pengguna=1, peran="staf"):
     init_db()
     while True:
         print("\n=== MENU MANAJEMEN PRODUK ===")
@@ -402,9 +409,9 @@ def main(id_pengguna=1):
         elif pilihan == "3":
             tambah_produk(id_pengguna)
         elif pilihan == "4":
-            edit_produk(id_pengguna)
+            edit_produk(id_pengguna, peran)
         elif pilihan == "5":
-            arsip_produk()
+            arsip_produk(peran)
         elif pilihan == "6":
             kelola_catatan()
         elif pilihan == "0":

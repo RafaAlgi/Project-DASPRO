@@ -2,6 +2,7 @@
 """Mengisi data contoh untuk menguji fitur Riwayat.
 Aman dijalankan berulang kali: tidak akan menggandakan data."""
 from database import get_connection, init_db
+from auth import hash_password
 
 def seed():
     init_db()
@@ -10,7 +11,8 @@ def seed():
 
     # 1. Pengguna default (id_pengguna wajib ada di tabel riwayat & penjualan)
     if cur.execute("SELECT COUNT(*) FROM pengguna").fetchone()[0] == 0:
-        cur.execute("INSERT INTO pengguna (username, kata_sandi, peran) VALUES ('owner', 'dummy', 'pemilik')")
+        cur.execute("INSERT INTO pengguna (username, kata_sandi, peran) VALUES ('owner', ?, 'pemilik')",
+                    (hash_password("owner12345"),))   # password: owner12345 (disimpan dalam bentuk hash)
     id_user = cur.execute("SELECT id_pengguna FROM pengguna ORDER BY id_pengguna LIMIT 1").fetchone()[0]
 
     # 2. Produk contoh (dilewati jika SKU sudah ada)

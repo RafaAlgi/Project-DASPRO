@@ -1,6 +1,7 @@
 import sqlite3
 from datetime import date
 from database import get_connection, init_db
+from utils import format_tanggal, baca_tanggal
 
 
 def tampilkan_event():
@@ -17,17 +18,20 @@ def tampilkan_event():
 
     for id_ev, nama, mulai, selesai, faktor in data:
         persen = round((faktor - 1) * 100)
-        print(f"ID: {id_ev} | {nama} | {mulai} s.d. {selesai} | Pengaruh: {faktor}x ({persen:+d}%)")
+        print(f"ID: {id_ev} | {nama} | {format_tanggal(mulai)} s.d. {format_tanggal(selesai)} | Pengaruh: {faktor}x ({persen:+d}%)")
 
 
 def tambah_event():
     print("\n--- Tambah Event Baru ---")
     nama = input("Nama Event                  : ").strip()
-    mulai = input("Tanggal Mulai (YYYY-MM-DD)  : ").strip()
-    selesai = input("Tanggal Selesai (YYYY-MM-DD): ").strip()
+    mulai = baca_tanggal(input("Tanggal Mulai (DD-MM-YYYY)  : "))
+    selesai = baca_tanggal(input("Tanggal Selesai (DD-MM-YYYY): "))
 
     if nama == "":
         print("Error: Nama event tidak boleh kosong!")
+        return
+    if mulai is None or selesai is None:
+        print("Error: Format tanggal harus DD-MM-YYYY, contoh 12-12-2026!")
         return
 
     try:
@@ -43,7 +47,7 @@ def tambah_event():
             print("Error: Penurunan stok tidak boleh 100% atau lebih!")
             return
     except ValueError:
-        print("Error: Format tanggal (YYYY-MM-DD) atau angka tidak valid!")
+        print("Error: Angka perubahan stok tidak valid!")
         return
 
     conn = get_connection()
@@ -81,9 +85,16 @@ def ubah_event():
 
     print("\n(Tekan Enter jika tidak ingin mengubah data)")
     nama_baru = input(f"Nama Event [{nama_lama}]           : ").strip() or nama_lama
-    mulai_baru = input(f"Tanggal Mulai [{mulai_lama}]     : ").strip() or mulai_lama
-    selesai_baru = input(f"Tanggal Selesai [{selesai_lama}] : ").strip() or selesai_lama
+    in_mulai = input(f"Tanggal Mulai [{format_tanggal(mulai_lama)}]     : ").strip()
+    in_selesai = input(f"Tanggal Selesai [{format_tanggal(selesai_lama)}] : ").strip()
+    # Kosong = tidak diubah. Kalau diisi, ubah dari DD-MM-YYYY ke format database.
+    mulai_baru = baca_tanggal(in_mulai) if in_mulai != "" else mulai_lama
+    selesai_baru = baca_tanggal(in_selesai) if in_selesai != "" else selesai_lama
     in_persen = input(f"Perubahan stok % [{persen_lama}%]      : ").strip()
+
+    if mulai_baru is None or selesai_baru is None:
+        print("Error: Format tanggal harus DD-MM-YYYY, contoh 12-12-2026!")
+        return
 
     try:
         if date.fromisoformat(selesai_baru) < date.fromisoformat(mulai_baru):
@@ -152,7 +163,7 @@ def cek_event_aktif():
     """, (hari_ini, hari_ini)).fetchall()
     conn.close()
 
-    print(f"\nEvent aktif hari ini ({hari_ini}):")
+    print(f"\nEvent aktif hari ini ({format_tanggal(hari_ini)}):")
     if not data:
         print("- Tidak ada event aktif.")
         return

@@ -2,6 +2,7 @@ import sqlite3
 from utils import clear
 from pathlib import Path
 from database import get_connection, init_db
+import auth
 
 def tampilkan_data(cursor):
     tabel = [
@@ -35,13 +36,26 @@ def tampilkan_data(cursor):
         print("-" * 80)
 
         # Menampilkan isi tabel
+        # Hash password tidak boleh tampil di layar (NF-09)
+        sembunyi = {i for i, k in enumerate(nama_kolom) if k == "kata_sandi"}
         for baris in data:
-            print(" | ".join(str(nilai) for nilai in baris))
+            print(" | ".join("********" if i in sembunyi else str(nilai)
+                             for i, nilai in enumerate(baris)))
 
         print(f"Total data: {len(data)}")
 
 
-def reset_database():
+def reset_database(sesi):
+    """Mengosongkan seluruh database. HANYA boleh dijalankan oleh pemilik.
+    Peran dicek ulang langsung dari database (bukan dari data sesi lama),
+    lalu pemilik diminta mengetik ulang password sebelum data dihapus."""
+    terbaru = auth.segarkan_sesi(sesi)
+    if terbaru is None or auth.akses_ditolak(terbaru["peran"], "Reset Database"):
+        return False
+    if not auth.konfirmasi_password(terbaru):
+        print("\nPassword tidak cocok. Reset database dibatalkan.")
+        return False
+
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -56,7 +70,7 @@ def reset_database():
 
         if konfirmasi.lower() != "y":
             print("\nPenghapusan data dibatalkan.")
-            return
+            return False
 
         # Urutan penghapusan berdasarkan relasi Foreign Key
         tabel = [
@@ -81,10 +95,12 @@ def reset_database():
         conn.commit()
 
         print("\nSeluruh data berhasil dikosongkan.")
+        return True
 
     except sqlite3.Error as e:
         conn.rollback()
         print(f"\nTerjadi kesalahan: {e}")
+        return False
 
     finally:
         conn.close()

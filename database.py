@@ -15,7 +15,7 @@ def init_db():
     cursor = conn.cursor()
 
     schema_sql = """
-    -- Tabel pengguna
+    -- Tabel pengguna (peran: 'pemilik' atau 'staf')
     CREATE TABLE IF NOT EXISTS pengguna (
         id_pengguna INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT NOT NULL UNIQUE,
@@ -150,10 +150,8 @@ def init_db():
 
     cursor.executescript(schema_sql)
 
-    cursor.execute("""
-        INSERT OR IGNORE INTO pengguna (id_pengguna, username, kata_sandi, peran)
-        VALUES (1, 'admin', 'admin123', 'Admin')
-    """)
+    # Catatan: tidak ada akun bawaan. Akun pemilik pertama dibuat lewat
+    # auth.buat_pemilik_pertama() supaya kata sandi tidak tersimpan apa adanya (NF-09).
 
     conn.commit()
     conn.close()
